@@ -28,14 +28,24 @@ public class ExternalApiClientConfig {
         return requestFactory;
     }
 
-    @Bean("wikidataRestClient")
+    @Bean
     public RestClient wikidataRestClient(
-            RestClient.Builder builder,
             ClientHttpRequestFactory externalApiRequestFactory,
             @Value("${escapehub.external-api.wikidata.base-url}") String baseUrl,
-            @Value("${escapehub.external-api.user-agent}") String userAgent
-    ) {
-        return builder
+            @Value("${escapehub.external-api.user-agent}") String userAgent) {
+        return RestClient.builder()
+                .baseUrl(baseUrl)
+                .requestFactory(externalApiRequestFactory)
+                .defaultHeader(HttpHeaders.USER_AGENT, userAgent)
+                .build();
+    }
+
+    @Bean
+    public RestClient openLibraryRestClient(
+            ClientHttpRequestFactory externalApiRequestFactory,
+            @Value("${escapehub.external-api.open-library.base-url}") String baseUrl,
+            @Value("${escapehub.external-api.user-agent}") String userAgent) {
+        return RestClient.builder()
                 .baseUrl(baseUrl)
                 .requestFactory(externalApiRequestFactory)
                 .defaultHeader(HttpHeaders.USER_AGENT, userAgent)
