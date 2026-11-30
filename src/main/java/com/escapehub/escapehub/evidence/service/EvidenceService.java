@@ -13,6 +13,7 @@ import com.escapehub.escapehub.mission.session.entity.SessionMember;
 import com.escapehub.escapehub.mission.session.repository.MissionSessionRepository;
 import com.escapehub.escapehub.mission.session.repository.SessionMemberRepository;
 import com.escapehub.escapehub.evidence.dto.AvailableEvidenceResponse;
+import com.escapehub.escapehub.mission.progression.service.RoomProgressService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -35,19 +36,22 @@ public class EvidenceService {
     private final MissionSessionRepository sessionRepository;
     private final SessionMemberRepository memberRepository;
     private final MissionNodeRepository nodeRepository;
+    private final RoomProgressService roomProgressService;
 
     public EvidenceService(
             EvidenceRepository evidenceRepository,
             SessionEvidenceDiscoveryRepository discoveryRepository,
             MissionSessionRepository sessionRepository,
             SessionMemberRepository memberRepository,
-            MissionNodeRepository nodeRepository
+            MissionNodeRepository nodeRepository,
+            RoomProgressService roomProgressService
     ) {
         this.evidenceRepository = evidenceRepository;
         this.discoveryRepository = discoveryRepository;
         this.sessionRepository = sessionRepository;
         this.memberRepository = memberRepository;
         this.nodeRepository = nodeRepository;
+        this.roomProgressService = roomProgressService;
     }
 
     @Transactional
@@ -104,6 +108,7 @@ public class EvidenceService {
 
         try {
             SessionEvidenceDiscovery saved = discoveryRepository.saveAndFlush(discovery);
+            roomProgressService.onEvidenceDiscovered(sessionId, node.getId());
             return toResponse(saved, evidence);
         } catch (DataIntegrityViolationException exception) {
             throw new ResponseStatusException(

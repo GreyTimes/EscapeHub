@@ -17,6 +17,8 @@ import com.escapehub.escapehub.user.entity.User;
 import com.escapehub.escapehub.user.entity.UserRole;
 import com.escapehub.escapehub.user.repository.UserRepository;
 import com.escapehub.escapehub.mission.map.dto.MapPlayerResponse;
+import com.escapehub.escapehub.mission.progression.entity.NodeProgressStatus;
+import com.escapehub.escapehub.mission.progression.service.RoomProgressService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -26,6 +28,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -44,6 +47,8 @@ class MissionMapServiceTest {
     private NodeConnectionRepository nodeConnectionRepository;
     @Mock
     private UserRepository userRepository;
+    @Mock
+    private RoomProgressService roomProgressService;
 
     private MissionMapService mapService;
 
@@ -58,7 +63,8 @@ class MissionMapServiceTest {
                 memberRepository,
                 missionNodeRepository,
                 nodeConnectionRepository,
-                userRepository
+                userRepository,
+                roomProgressService
         );
     }
 
@@ -229,12 +235,15 @@ class MissionMapServiceTest {
                 .thenReturn(List.of(startNode, targetNode));
         when(nodeConnectionRepository.findBySourceNodeIdIn(List.of(startNodeId, targetNodeId)))
                 .thenReturn(List.of(connection));
+        when(roomProgressService.isNodeUnlocked(sessionId, missionVersionId, targetNodeId))
+                .thenReturn(true);
 
         MapResponse response = mapService.movePlayer(sessionId, targetNodeId, userId);
 
         assertEquals(targetNodeId, member.getCurrentNodeId());
         assertEquals(targetNodeId, response.currentNodeId());
         verify(memberRepository).save(member);
+        verify(roomProgressService).recordNodeVisit(sessionId, targetNodeId);
     }
 
     @Test
@@ -263,12 +272,15 @@ class MissionMapServiceTest {
                 .thenReturn(List.of(startNode, libraryNode));
         when(nodeConnectionRepository.findBySourceNodeIdIn(List.of(startNodeId, libraryNodeId)))
                 .thenReturn(List.of(connection));
+        when(roomProgressService.isNodeUnlocked(sessionId, missionVersionId, startNodeId))
+                .thenReturn(true);
 
         MapResponse response = mapService.movePlayer(sessionId, startNodeId, userId);
 
         assertEquals(startNodeId, member.getCurrentNodeId());
         assertEquals(startNodeId, response.currentNodeId());
         verify(memberRepository).save(member);
+        verify(roomProgressService).recordNodeVisit(sessionId, startNodeId);
     }
 
     @Test
@@ -346,5 +358,86 @@ class MissionMapServiceTest {
 
         assertEquals(SessionException.Reason.SESSION_NOT_ACTIVE, exception.getReason());
         verify(memberRepository, never()).save(any());
+    }
+    @Test
+    void movePlayerToLockedConnectedNodeIsRejected() {
+        UUID startNodeId = UUID.randomUUID();
+        UUID lockedNodeId = UUID.randomUUID();
+
+        MissionSession session = new MissionSession(missionVersionId, SessionMode.SOLO, null, userId);
+        session.setId(sessionId);
+
+        SessionMember member = new SessionMember(sessionId, userId);
+        member.setCurrentNodeId(startNodeId);
+
+        MissionNode lockedNode = createNode(lockedNodeId, "library", "Old Library", 20, 52, false);
+
+        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
+        when(memberRepository.findBySessionIdAndUserId(sessionId, userId)).thenReturn(Optional.of(member));
+        when(missionNodeRepository.findById(lockedNodeId)).thenReturn(Optional.of(lockedNode));
+        when(nodeConnectionRepository.existsBySourceNodeIdAndTargetNodeId(startNodeId, lockedNodeId))
+                .thenReturn(true);
+        when(roomProgressService.isNodeUnlocked(sessionId, missionVersionId, lockedNodeId))
+                .thenReturn(false);
+
+        SessionException exception = assertThrows(
+                SessionException.class,
+                () -> mapService.movePlayer(sessionId, lockedNodeId, userId)
+        );
+
+        assertEquals(SessionException.Reason.NODE_LOCKED, exception.getReason());
+        assertEquals(startNodeId, member.getCurrentNodeId());
+        verify(memberRepository, never()).save(any());
+        verify(roomProgressService, never()).recordNodeVisit(any(), any());
+    }
+
+    @Test
+    void getMapReturnsSharedProgressAndUnlockStatusesWhileKeepingPlayerPositionsIndependent() {
+        UUID startNodeId = UUID.randomUUID();
+        UUID libraryNodeId = UUID.randomUUID();
+        UUID teammateId = UUID.randomUUID();
+
+        MissionSession session = new MissionSession(missionVersionId, SessionMode.TEAM, UUID.randomUUID(), userId);
+        session.setId(sessionId);
+
+        SessionMember playerOne = new SessionMember(sessionId, userId);
+        playerOne.setCurrentNodeId(startNodeId);
+
+        SessionMember playerTwo = new SessionMember(sessionId, teammateId);
+        playerTwo.setCurrentNodeId(libraryNodeId);
+
+        MissionNode startNode = createNode(startNodeId, "entry", "Central Archive", 50, 12, true);
+        MissionNode libraryNode = createNode(libraryNodeId, "library", "Old Library", 20, 52, false);
+        List<MissionNode> nodes = List.of(startNode, libraryNode);
+
+        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
+        when(memberRepository.findBySessionIdAndUserId(sessionId, userId)).thenReturn(Optional.of(playerOne));
+        when(memberRepository.findBySessionIdAndUserId(sessionId, teammateId)).thenReturn(Optional.of(playerTwo));
+        when(missionNodeRepository.findByMissionVersionId(missionVersionId)).thenReturn(nodes);
+        when(nodeConnectionRepository.findBySourceNodeIdIn(List.of(startNodeId, libraryNodeId)))
+                .thenReturn(List.of(createConnection(startNodeId, libraryNodeId)));
+        when(roomProgressService.getNodeStatuses(sessionId, List.of(startNodeId, libraryNodeId)))
+                .thenReturn(Map.of(
+                        startNodeId, NodeProgressStatus.COMPLETED,
+                        libraryNodeId, NodeProgressStatus.IN_PROGRESS
+                ));
+        when(roomProgressService.getNodeUnlockStatuses(sessionId, missionVersionId, nodes))
+                .thenReturn(Map.of(
+                        startNodeId, true,
+                        libraryNodeId, true
+                ));
+
+        MapResponse mapForPlayerOne = mapService.getMap(sessionId, userId);
+        MapResponse mapForPlayerTwo = mapService.getMap(sessionId, teammateId);
+
+        assertEquals(startNodeId, mapForPlayerOne.currentNodeId());
+        assertEquals(libraryNodeId, mapForPlayerTwo.currentNodeId());
+
+        assertEquals(NodeProgressStatus.COMPLETED, mapForPlayerOne.nodes().getFirst().progressStatus());
+        assertEquals(NodeProgressStatus.COMPLETED, mapForPlayerTwo.nodes().getFirst().progressStatus());
+        assertEquals(NodeProgressStatus.IN_PROGRESS, mapForPlayerOne.nodes().getLast().progressStatus());
+        assertEquals(NodeProgressStatus.IN_PROGRESS, mapForPlayerTwo.nodes().getLast().progressStatus());
+        assertTrue(mapForPlayerOne.nodes().getLast().unlocked());
+        assertTrue(mapForPlayerTwo.nodes().getLast().unlocked());
     }
 }

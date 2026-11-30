@@ -4,7 +4,7 @@ import {
     discoverEvidence
 } from './evidenceApi';
 
-function AvailableEvidence({ sessionId, roomId }) {
+function AvailableEvidence({ sessionId, roomId, onProgressChanged }) {
     const [evidence, setEvidence] = useState([]);
     const [loading, setLoading] = useState(true);
     const [discoveringId, setDiscoveringId] = useState(null);
@@ -51,6 +51,7 @@ function AvailableEvidence({ sessionId, roomId }) {
             );
 
             setMessage(`Discovered: ${discovered.title}`);
+            onProgressChanged?.();
         } catch (requestError) {
             setError(requestError.message);
         } finally {

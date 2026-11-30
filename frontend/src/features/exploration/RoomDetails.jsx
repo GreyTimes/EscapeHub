@@ -1,18 +1,32 @@
 import RoomPuzzles from '../puzzle/RoomPuzzles';
 import AvailableEvidence from '../evidence/AvailableEvidence';
 
+function formatProgressStatus(status) {
+    switch (status) {
+        case 'COMPLETED':
+            return 'Completed';
+        case 'IN_PROGRESS':
+            return 'In Progress';
+        default:
+            return 'Not Visited';
+    }
+}
+
 function RoomDetails({
-                         sessionId,
-                         room,
-                         isCurrent,
-                         isConnected,
-                         availableMoves,
-                         moving,
-                         onMove
-                     }) {
+    sessionId,
+    room,
+    isCurrent,
+    isConnected,
+    availableMoves,
+    moving,
+    onMove,
+    onProgressChanged
+}) {
     if (!room) {
         return <p>Select a room on the map to view its details.</p>;
     }
+
+    const isUnlocked = room.unlocked !== false;
 
     return (
         <div
@@ -36,13 +50,21 @@ function RoomDetails({
 
             <p>
                 <small>
+                    Status: <strong>{formatProgressStatus(room.progressStatus)}</strong>
+                    {' | '}
+                    Access: <strong>{isUnlocked ? 'Unlocked' : 'Locked'}</strong>
+                    {' | '}
                     Coordinates: ({room.mapX}, {room.mapY})
                 </small>
             </p>
 
             {!isCurrent && (
                 <div>
-                    {isConnected ? (
+                    {!isUnlocked ? (
+                        <p style={{ color: '#b91c1c' }}>
+                            <strong>Locked:</strong> Complete the required unlock conditions before entering this room.
+                        </p>
+                    ) : isConnected ? (
                         <button
                             type="button"
                             onClick={() => onMove(room.id)}
@@ -71,22 +93,31 @@ function RoomDetails({
                     <p>No connected rooms available.</p>
                 ) : (
                     <ul>
-                        {availableMoves.map((targetRoom) => (
-                            <li
-                                key={targetRoom.id}
-                                style={{ marginBottom: '4px' }}
-                            >
-                                {targetRoom.title}{' '}
+                        {availableMoves.map((targetRoom) => {
+                            const targetUnlocked = targetRoom.unlocked !== false;
 
-                                <button
-                                    type="button"
-                                    onClick={() => onMove(targetRoom.id)}
-                                    disabled={moving}
+                            return (
+                                <li
+                                    key={targetRoom.id}
+                                    style={{ marginBottom: '4px' }}
                                 >
-                                    {moving ? 'Moving...' : 'Move'}
-                                </button>
-                            </li>
-                        ))}
+                                    {targetRoom.title}{' '}
+                                    {targetUnlocked ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => onMove(targetRoom.id)}
+                                            disabled={moving}
+                                        >
+                                            {moving ? 'Moving...' : 'Move'}
+                                        </button>
+                                    ) : (
+                                        <button type="button" disabled>
+                                            Locked
+                                        </button>
+                                    )}
+                                </li>
+                            );
+                        })}
                     </ul>
                 )}
             </div>
@@ -96,11 +127,13 @@ function RoomDetails({
                     <AvailableEvidence
                         sessionId={sessionId}
                         roomId={room.id}
+                        onProgressChanged={onProgressChanged}
                     />
 
                     <RoomPuzzles
                         sessionId={sessionId}
                         roomId={room.id}
+                        onProgressChanged={onProgressChanged}
                     />
                 </>
             )}

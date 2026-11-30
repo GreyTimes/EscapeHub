@@ -16,6 +16,7 @@ import com.escapehub.escapehub.puzzle.entity.Puzzle;
 import com.escapehub.escapehub.puzzle.entity.SessionPuzzleProgress;
 import com.escapehub.escapehub.puzzle.repository.PuzzleRepository;
 import com.escapehub.escapehub.puzzle.repository.SessionPuzzleProgressRepository;
+import com.escapehub.escapehub.mission.progression.service.RoomProgressService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -51,6 +52,9 @@ class PuzzleServiceTest {
     @Mock
     private MissionSessionService missionSessionService;
 
+    @Mock
+    private RoomProgressService roomProgressService;
+
     private PuzzleService service;
 
     private final UUID userId = UUID.randomUUID();
@@ -71,7 +75,8 @@ class PuzzleServiceTest {
                 sessionRepository,
                 memberRepository,
                 missionNodeRepository,
-                missionSessionService
+                missionSessionService,
+                roomProgressService
         );
 
         session = new MissionSession(missionVersionId, SessionMode.SOLO, null, userId);
@@ -120,6 +125,7 @@ class PuzzleServiceTest {
         assertNotNull(saved.getSolvedAt());
 
         verify(missionSessionService, never()).completeSession(any());
+        verify(roomProgressService).onPuzzleSolved(sessionId, nodeId);
     }
 
     @Test
@@ -139,6 +145,7 @@ class PuzzleServiceTest {
         assertNull(captor.getValue().getSolvedByUserId());
 
         verify(missionSessionService, never()).completeSession(any());
+        verifyNoInteractions(roomProgressService);
     }
 
     @Test

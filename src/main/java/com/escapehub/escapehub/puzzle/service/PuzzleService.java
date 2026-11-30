@@ -14,6 +14,7 @@ import com.escapehub.escapehub.puzzle.entity.Puzzle;
 import com.escapehub.escapehub.puzzle.entity.SessionPuzzleProgress;
 import com.escapehub.escapehub.puzzle.repository.PuzzleRepository;
 import com.escapehub.escapehub.puzzle.repository.SessionPuzzleProgressRepository;
+import com.escapehub.escapehub.mission.progression.service.RoomProgressService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,6 +33,7 @@ public class PuzzleService {
     private final SessionMemberRepository memberRepository;
     private final MissionNodeRepository missionNodeRepository;
     private final MissionSessionService missionSessionService;
+    private final RoomProgressService roomProgressService;
 
     public PuzzleService(
             PuzzleRepository puzzleRepository,
@@ -39,7 +41,8 @@ public class PuzzleService {
             MissionSessionRepository sessionRepository,
             SessionMemberRepository memberRepository,
             MissionNodeRepository missionNodeRepository,
-            MissionSessionService missionSessionService
+            MissionSessionService missionSessionService,
+            RoomProgressService roomProgressService
     ) {
         this.puzzleRepository = puzzleRepository;
         this.progressRepository = progressRepository;
@@ -47,6 +50,7 @@ public class PuzzleService {
         this.memberRepository = memberRepository;
         this.missionNodeRepository = missionNodeRepository;
         this.missionSessionService = missionSessionService;
+        this.roomProgressService = roomProgressService;
     }
 
     @Transactional(readOnly = true)
@@ -125,6 +129,7 @@ public class PuzzleService {
 
         progress.markSolved(userId);
         progressRepository.save(progress);
+        roomProgressService.onPuzzleSolved(sessionId, node.getId());
 
         boolean missionCompleted = false;
         if (puzzle.isFinalPuzzle()) {

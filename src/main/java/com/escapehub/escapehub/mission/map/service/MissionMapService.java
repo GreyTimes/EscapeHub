@@ -1,4 +1,3 @@
-
 package com.escapehub.escapehub.mission.map.service;
 
 import com.escapehub.escapehub.mission.map.dto.MapNodeResponse;
@@ -8,6 +7,8 @@ import com.escapehub.escapehub.mission.map.entity.MissionNode;
 import com.escapehub.escapehub.mission.map.entity.NodeConnection;
 import com.escapehub.escapehub.mission.map.repository.MissionNodeRepository;
 import com.escapehub.escapehub.mission.map.repository.NodeConnectionRepository;
+import com.escapehub.escapehub.mission.progression.entity.NodeProgressStatus;
+import com.escapehub.escapehub.mission.progression.service.RoomProgressService;
 import com.escapehub.escapehub.mission.session.entity.MissionSession;
 import com.escapehub.escapehub.mission.session.entity.ParticipationStatus;
 import com.escapehub.escapehub.mission.session.entity.SessionMember;
@@ -35,19 +36,22 @@ public class MissionMapService {
     private final MissionNodeRepository missionNodeRepository;
     private final NodeConnectionRepository nodeConnectionRepository;
     private final UserRepository userRepository;
+    private final RoomProgressService roomProgressService;
 
     public MissionMapService(
             MissionSessionRepository sessionRepository,
             SessionMemberRepository memberRepository,
             MissionNodeRepository missionNodeRepository,
             NodeConnectionRepository nodeConnectionRepository,
-            UserRepository userRepository
+            UserRepository userRepository,
+            RoomProgressService roomProgressService
     ) {
         this.sessionRepository = sessionRepository;
         this.memberRepository = memberRepository;
         this.missionNodeRepository = missionNodeRepository;
         this.nodeConnectionRepository = nodeConnectionRepository;
         this.userRepository = userRepository;
+        this.roomProgressService = roomProgressService;
     }
 
     @Transactional(readOnly = true)
@@ -104,8 +108,17 @@ public class MissionMapService {
             );
         }
 
+        if (!roomProgressService.isNodeUnlocked(sessionId, session.getMissionVersionId(), targetNode.getId())) {
+            throw new SessionException(
+                    SessionException.Reason.NODE_LOCKED,
+                    "This room is locked. Complete the required unlock conditions first."
+            );
+        }
+
         member.setCurrentNodeId(targetNode.getId());
         memberRepository.save(member);
+
+        roomProgressService.recordNodeVisit(sessionId, targetNode.getId());
 
         return buildMapResponse(session, member);
     }
@@ -138,10 +151,17 @@ public class MissionMapService {
             adjacency.get(connection.getTargetNodeId()).add(connection.getSourceNodeId());
         }
 
+        Map<UUID, NodeProgressStatus> progressStatuses =
+                roomProgressService.getNodeStatuses(session.getId(), nodeIds);
+        Map<UUID, Boolean> unlockStatuses =
+                roomProgressService.getNodeUnlockStatuses(session.getId(), session.getMissionVersionId(), nodes);
+
         List<MapNodeResponse> nodeResponses = nodes.stream()
                 .map(node -> MapNodeResponse.from(
                         node,
-                        List.copyOf(adjacency.getOrDefault(node.getId(), Set.of()))
+                        List.copyOf(adjacency.getOrDefault(node.getId(), Set.of())),
+                        progressStatuses.getOrDefault(node.getId(), NodeProgressStatus.NOT_VISITED),
+                        unlockStatuses.getOrDefault(node.getId(), true)
                 ))
                 .toList();
 
