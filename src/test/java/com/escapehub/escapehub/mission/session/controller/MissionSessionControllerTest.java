@@ -6,11 +6,14 @@ import com.escapehub.escapehub.mission.session.entity.SessionMode;
 import com.escapehub.escapehub.mission.session.service.MissionSessionService;
 import com.escapehub.escapehub.mission.session.service.SessionException;
 import com.escapehub.escapehub.mission.session.entity.MissionSessionStatus;
+import com.escapehub.escapehub.mission.session.dto.MissionResultResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -174,5 +177,58 @@ class MissionSessionControllerTest {
                         .requestAttr(USER_ATTRIBUTE, userId))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message").exists());
+    }
+
+    @Test
+    void memberGetsResultsOfCompletedSession() throws Exception {
+        UUID sessionId = UUID.randomUUID();
+        MissionResultResponse results = new MissionResultResponse(
+                sessionId,
+                missionVersionId,
+                SessionMode.SOLO,
+                MissionSessionStatus.COMPLETED,
+                Instant.parse("2026-11-30T10:00:00Z"),
+                Instant.parse("2026-11-30T10:05:00Z"),
+                300,
+                List.of(),
+                List.of(),
+                List.of(new MissionResultResponse.PlayerContribution(userId, "Player One", 4, 2))
+        );
+        when(sessionService.getResults(sessionId, userId)).thenReturn(results);
+
+        mockMvc.perform(get("/api/v1/sessions/{sessionId}/results", sessionId)
+                        .requestAttr(USER_ATTRIBUTE, userId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.totalDurationSeconds").value(300))
+                .andExpect(jsonPath("$.playerContributions[0].puzzlesSolved").value(4));
+    }
+
+    @Test
+    void userOfAnotherSessionGetsForbiddenForResults() throws Exception {
+        UUID sessionId = UUID.randomUUID();
+        when(sessionService.getResults(sessionId, userId))
+                .thenThrow(new SessionException(
+                        SessionException.Reason.NOT_A_SESSION_MEMBER,
+                        "You are not a member of this session."
+                ));
+
+        mockMvc.perform(get("/api/v1/sessions/{sessionId}/results", sessionId)
+                        .requestAttr(USER_ATTRIBUTE, userId))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void resultsOfActiveSessionReturnConflict() throws Exception {
+        UUID sessionId = UUID.randomUUID();
+        when(sessionService.getResults(sessionId, userId))
+                .thenThrow(new SessionException(
+                        SessionException.Reason.SESSION_NOT_COMPLETED,
+                        "Results are available only after the mission is completed."
+                ));
+
+        mockMvc.perform(get("/api/v1/sessions/{sessionId}/results", sessionId)
+                        .requestAttr(USER_ATTRIBUTE, userId))
+                .andExpect(status().isConflict());
     }
 }

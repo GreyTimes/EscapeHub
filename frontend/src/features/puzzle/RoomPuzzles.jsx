@@ -4,6 +4,7 @@ import {
     getRoomPuzzles,
     submitPuzzleAnswer
 } from './puzzleApi';
+import { notifyMissionCompleted } from '../../services/sessionApi';
 
 function RoomPuzzles({ sessionId, roomId, onProgressChanged }) {
     const [puzzles, setPuzzles] = useState([]);
@@ -96,6 +97,10 @@ function RoomPuzzles({ sessionId, roomId, onProgressChanged }) {
                     [puzzleId]: ''
                 }));
             onProgressChanged?.();
+            }
+
+            if (result.missionCompleted) {
+                notifyMissionCompleted(sessionId);
             }
         } catch (requestError) {
             setError(requestError.message);

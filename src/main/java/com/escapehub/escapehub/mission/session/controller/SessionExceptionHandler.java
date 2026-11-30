@@ -38,6 +38,8 @@ public class SessionExceptionHandler {
             case PUZZLE_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case NOT_IN_PUZZLE_ROOM -> HttpStatus.FORBIDDEN;
             case NODE_LOCKED -> HttpStatus.FORBIDDEN;
+            case MISSING_REQUIRED_EVIDENCE -> HttpStatus.CONFLICT;
+            case SESSION_NOT_COMPLETED -> HttpStatus.CONFLICT;
         };
 
         return error(status, exception.getMessage());

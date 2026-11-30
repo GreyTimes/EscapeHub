@@ -14,4 +14,6 @@ public interface SessionPuzzleProgressRepository extends JpaRepository<SessionPu
     Optional<SessionPuzzleProgress> findBySessionIdAndPuzzleId(UUID sessionId, UUID puzzleId);
 
     List<SessionPuzzleProgress> findBySessionIdAndPuzzleIdIn(UUID sessionId, Collection<UUID> puzzleIds);
+
+    List<SessionPuzzleProgress> findBySessionIdAndSolvedTrueOrderBySolvedAtAsc(UUID sessionId);
 }

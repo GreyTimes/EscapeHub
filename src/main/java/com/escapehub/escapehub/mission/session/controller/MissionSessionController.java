@@ -2,6 +2,7 @@
 package com.escapehub.escapehub.mission.session.controller;
 
 import com.escapehub.escapehub.config.DevelopmentCurrentUserFilter;
+import com.escapehub.escapehub.mission.session.dto.MissionResultResponse;
 import com.escapehub.escapehub.mission.session.dto.SessionResponse;
 import com.escapehub.escapehub.mission.session.dto.StartSessionRequest;
 import com.escapehub.escapehub.mission.session.entity.MissionSession;
@@ -57,6 +58,18 @@ public class MissionSessionController {
         return SessionResponse.from(
                 sessionService.getSessionForUser(sessionId, currentUserId)
         );
+    }
+
+    @GetMapping("/sessions/{sessionId}/results")
+    public MissionResultResponse getResults(
+            @PathVariable UUID sessionId,
+            @RequestAttribute(
+                    name = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE,
+                    required = false
+            )
+            UUID currentUserId
+    ) {
+        return sessionService.getResults(sessionId, currentUserId);
     }
 
     @GetMapping("/sessions/active")

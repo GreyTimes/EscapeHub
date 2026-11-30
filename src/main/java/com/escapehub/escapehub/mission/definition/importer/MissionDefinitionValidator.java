@@ -138,6 +138,12 @@ public class MissionDefinitionValidator {
                 errors
         );
 
+        validatePuzzleRequiredEvidence(
+                safe(document.puzzles()),
+                evidenceKeys,
+                errors
+        );
+
         validateUnlockRules(
                 safe(document.unlockRules()),
                 nodeKeys,
@@ -178,6 +184,33 @@ public class MissionDefinitionValidator {
         }
 
         return keys;
+    }
+
+    private void validatePuzzleRequiredEvidence(
+            List<PuzzleData> puzzles,
+            Set<String> evidenceKeys,
+            List<String> errors
+    ) {
+        for (int i = 0; i < puzzles.size(); i++) {
+            PuzzleData puzzle = puzzles.get(i);
+
+            if (puzzle == null) {
+                continue;
+            }
+
+            List<String> required = safe(puzzle.requiredEvidence());
+
+            for (int j = 0; j < required.size(); j++) {
+                String path = "puzzles[" + i + "].requiredEvidence[" + j + "]";
+                String reference = required.get(j);
+
+                requireText(reference, path, errors);
+
+                if (reference != null && !reference.isBlank()) {
+                    requireTypedReference(reference, "evidence", evidenceKeys, path, errors);
+                }
+            }
+        }
     }
 
     private Set<String> validateEvidenceKeys(

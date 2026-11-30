@@ -43,6 +43,39 @@ class MissionDefinitionValidatorTest {
     }
 
     @Test
+    void acceptsFinalPuzzleWithKnownRequiredEvidence() {
+        assertDoesNotThrow(() -> validator.validate(documentWithFinalPuzzleRequiring("catalogue-card")));
+    }
+
+    @Test
+    void rejectsFinalPuzzleRequiringUnknownEvidence() {
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(documentWithFinalPuzzleRequiring("missing-note"))
+        );
+
+        assertTrue(exception.getMessage().contains("requiredEvidence"));
+        assertTrue(exception.getMessage().contains("missing-note"));
+    }
+
+    private MissionDefinitionDocument documentWithFinalPuzzleRequiring(String evidenceKey) {
+        return new MissionDefinitionDocument(
+                1,
+                new MissionDefinitionDocument.MissionData("sample", "Sample", "", 1),
+                List.of(node("entry", true)),
+                List.of(),
+                List.of(new MissionDefinitionDocument.PuzzleData(
+                        "final", "entry", "Question?", "Answer", true, List.of(evidenceKey)
+                )),
+                List.of(new MissionDefinitionDocument.EvidenceData(
+                        "catalogue-card", "entry", "Catalogue Card", "A card."
+                )),
+                List.of(),
+                List.of()
+        );
+    }
+
+    @Test
     void rejectsUnknownConnectionTarget() {
         MissionDefinitionDocument document = new MissionDefinitionDocument(
                 1,
