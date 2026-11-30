@@ -9,6 +9,7 @@ import com.escapehub.escapehub.mission.session.repository.MissionSessionReposito
 import com.escapehub.escapehub.mission.session.repository.SessionMemberRepository;
 import com.escapehub.escapehub.mission.map.entity.MissionNode;
 import com.escapehub.escapehub.mission.map.repository.MissionNodeRepository;
+import com.escapehub.escapehub.mission.progression.service.RoomProgressService;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,6 +36,9 @@ class MissionSessionServiceTest {
     @Mock
     private MissionNodeRepository missionNodeRepository;
 
+    @Mock
+    private RoomProgressService roomProgressService;
+
     private MissionSessionService service;
 
     private final UUID userId = UUID.randomUUID();
@@ -42,7 +46,7 @@ class MissionSessionServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new MissionSessionService(sessionRepository, memberRepository,missionNodeRepository);
+        service = new MissionSessionService(sessionRepository, memberRepository,missionNodeRepository,roomProgressService);
     }
 
     @Test
@@ -193,6 +197,7 @@ class MissionSessionServiceTest {
         ArgumentCaptor<SessionMember> memberCaptor = ArgumentCaptor.forClass(SessionMember.class);
         verify(memberRepository).save(memberCaptor.capture());
         assertEquals(startingNodeId, memberCaptor.getValue().getCurrentNodeId());
+        verify(roomProgressService).recordNodeVisit(any(), eq(startingNodeId));
     }
 
     @Test
@@ -234,6 +239,7 @@ class MissionSessionServiceTest {
         verify(memberRepository, times(2)).save(memberCaptor.capture());
         assertTrue(memberCaptor.getAllValues().stream()
                 .allMatch(member -> startingNodeId.equals(member.getCurrentNodeId())));
+        verify(roomProgressService).recordNodeVisit(session.getId(), startingNodeId);
     }
 
     @Test

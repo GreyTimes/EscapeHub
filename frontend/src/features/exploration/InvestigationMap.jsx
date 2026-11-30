@@ -73,6 +73,11 @@ function InvestigationMap({ sessionId }) {
         loadMap();
     }, [sessionId]);
 
+    function handleSelectNode(nodeId) {
+        setError(null);
+        setSelectedNodeId(nodeId);
+    }
+
     async function handleMove(targetNodeId) {
         setError(null);
         setMoving(true);
@@ -106,10 +111,11 @@ function InvestigationMap({ sessionId }) {
     const nodes = mapData.nodes ?? [];
     const connections = mapData.connections ?? [];
     const positions = computeNodePositions(nodes);
+    const nodesById = new Map(nodes.map((n) => [n.id, n]));
 
-    const currentNode = nodes.find((n) => n.id === mapData.currentNodeId) ?? null;
+    const currentNode = nodesById.get(mapData.currentNodeId) ?? null;
     const connectedIds = new Set(currentNode?.connectedNodeIds ?? []);
-    const selectedNode = nodes.find((n) => n.id === selectedNodeId) ?? currentNode ?? nodes[0] ?? null;
+    const selectedNode = nodesById.get(selectedNodeId) ?? currentNode ?? nodes[0] ?? null;
     const availableMoves = nodes.filter((n) => connectedIds.has(n.id));
 
     return (
@@ -156,9 +162,16 @@ function InvestigationMap({ sessionId }) {
                                     return null;
                                 }
 
-                                const isActiveEdge =
-                                    conn.sourceNodeId === mapData.currentNodeId ||
-                                    conn.targetNodeId === mapData.currentNodeId;
+                                const neighborNode =
+                                    conn.sourceNodeId === mapData.currentNodeId
+                                        ? nodesById.get(conn.targetNodeId)
+                                        : conn.targetNodeId === mapData.currentNodeId
+                                            ? nodesById.get(conn.sourceNodeId)
+                                            : null;
+
+                                const isReachableEdge = Boolean(
+                                    neighborNode && neighborNode.unlocked !== false
+                                );
 
                                 return (
                                     <line
@@ -167,8 +180,8 @@ function InvestigationMap({ sessionId }) {
                                         y1={from.y}
                                         x2={to.x}
                                         y2={to.y}
-                                        stroke={isActiveEdge ? '#15803d' : '#9ca3af'}
-                                        strokeWidth={isActiveEdge ? 3 : 2}
+                                        stroke={isReachableEdge ? '#15803d' : '#9ca3af'}
+                                        strokeWidth={isReachableEdge ? 3 : 2}
                                     />
                                 );
                             })}
@@ -183,10 +196,16 @@ function InvestigationMap({ sessionId }) {
                                 isConnected={connectedIds.has(node.id)}
                                 isSelected={selectedNode?.id === node.id}
                                 disabled={moving}
-                                onSelect={setSelectedNodeId}
+                                onSelect={handleSelectNode}
                             />
                         ))}
                     </div>
+
+                    {error && (
+                        <p role="alert" style={{ color: '#b91c1c', marginTop: '12px' }}>
+                            {error}
+                        </p>
+                    )}
 
                     <RoomDetails
                         sessionId={sessionId}
@@ -196,14 +215,9 @@ function InvestigationMap({ sessionId }) {
                         availableMoves={availableMoves}
                         moving={moving}
                         onMove={handleMove}
+                        onProgressChanged={loadMap}
                     />
                 </>
-            )}
-
-            {error && (
-                <p role="alert">
-                    {error}
-                </p>
             )}
         </div>
     );

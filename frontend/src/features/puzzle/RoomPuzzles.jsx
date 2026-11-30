@@ -5,7 +5,7 @@ import {
     submitPuzzleAnswer
 } from './puzzleApi';
 
-function RoomPuzzles({ sessionId, roomId }) {
+function RoomPuzzles({ sessionId, roomId, onProgressChanged }) {
     const [puzzles, setPuzzles] = useState([]);
     const [answers, setAnswers] = useState({});
     const [results, setResults] = useState({});
@@ -95,6 +95,7 @@ function RoomPuzzles({ sessionId, roomId }) {
                     ...previous,
                     [puzzleId]: ''
                 }));
+            onProgressChanged?.();
             }
         } catch (requestError) {
             setError(requestError.message);

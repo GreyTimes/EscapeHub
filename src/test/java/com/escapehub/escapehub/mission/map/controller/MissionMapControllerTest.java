@@ -6,6 +6,7 @@ import com.escapehub.escapehub.mission.map.dto.MapResponse;
 import com.escapehub.escapehub.mission.map.service.MissionMapService;
 import com.escapehub.escapehub.mission.session.controller.SessionExceptionHandler;
 import com.escapehub.escapehub.mission.session.service.SessionException;
+import com.escapehub.escapehub.mission.progression.entity.NodeProgressStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -122,5 +123,52 @@ class MissionMapControllerTest {
                         .requestAttr(USER_ATTRIBUTE, userId))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message").exists());
+    }
+    @Test
+    void movePlayerToLockedNodeReturnsForbidden() throws Exception {
+        when(missionMapService.movePlayer(sessionId, targetNodeId, userId))
+                .thenThrow(new SessionException(
+                        SessionException.Reason.NODE_LOCKED,
+                        "This room is locked. Complete the required unlock conditions first."
+                ));
+
+        mockMvc.perform(patch("/api/v1/sessions/{sessionId}/location", sessionId)
+                        .requestAttr(USER_ATTRIBUTE, userId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetNodeId\":\"" + targetNodeId + "\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").exists());
+    }
+
+    @Test
+    void getMapReturnsProgressStatusAndUnlockedFlags() throws Exception {
+        MapResponse map = new MapResponse(
+                sessionId,
+                missionVersionId,
+                startNodeId,
+                List.of(
+                        new MapNodeResponse(
+                                startNodeId, "entry", "Entry Hall", "Start",
+                                100, 100, true, List.of(targetNodeId),
+                                NodeProgressStatus.IN_PROGRESS, true
+                        ),
+                        new MapNodeResponse(
+                                targetNodeId, "library", "Library", "Books",
+                                300, 150, false, List.of(startNodeId),
+                                NodeProgressStatus.NOT_VISITED, false
+                        )
+                ),
+                List.of(new MapResponse.Connection(startNodeId, targetNodeId))
+        );
+
+        when(missionMapService.getMap(sessionId, userId)).thenReturn(map);
+
+        mockMvc.perform(get("/api/v1/sessions/{sessionId}/map", sessionId)
+                        .requestAttr(USER_ATTRIBUTE, userId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nodes[0].progressStatus").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.nodes[0].unlocked").value(true))
+                .andExpect(jsonPath("$.nodes[1].progressStatus").value("NOT_VISITED"))
+                .andExpect(jsonPath("$.nodes[1].unlocked").value(false));
     }
 }

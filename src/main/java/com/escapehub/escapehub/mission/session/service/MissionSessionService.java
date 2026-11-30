@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.escapehub.escapehub.mission.map.entity.MissionNode;
 import com.escapehub.escapehub.mission.map.repository.MissionNodeRepository;
 import com.escapehub.escapehub.mission.session.entity.ParticipationStatus;
+import com.escapehub.escapehub.mission.progression.service.RoomProgressService;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -21,15 +22,18 @@ public class MissionSessionService {
     private final MissionSessionRepository sessionRepository;
     private final SessionMemberRepository memberRepository;
     private final MissionNodeRepository missionNodeRepository;
+    private final RoomProgressService roomProgressService;
 
     public MissionSessionService(
             MissionSessionRepository sessionRepository,
             SessionMemberRepository memberRepository,
-            MissionNodeRepository missionNodeRepository
+            MissionNodeRepository missionNodeRepository,
+            RoomProgressService roomProgressService
     ) {
         this.sessionRepository = sessionRepository;
         this.memberRepository = memberRepository;
         this.missionNodeRepository = missionNodeRepository;
+        this.roomProgressService = roomProgressService;
     }
 
     @Transactional
@@ -62,6 +66,9 @@ public class MissionSessionService {
         SessionMember member = new SessionMember(session.getId(), userId);
         member.setCurrentNodeId(startingNodeId);
         memberRepository.save(member);
+        if (startingNodeId != null) {
+            roomProgressService.recordNodeVisit(session.getId(), startingNodeId);
+        }
 
         return session;
     }
@@ -132,6 +139,9 @@ public class MissionSessionService {
             SessionMember member = new SessionMember(session.getId(), participantId);
             member.setCurrentNodeId(startingNodeId);
             memberRepository.save(member);
+        }
+        if (startingNodeId != null) {
+            roomProgressService.recordNodeVisit(session.getId(), startingNodeId);
         }
 
         return session;
