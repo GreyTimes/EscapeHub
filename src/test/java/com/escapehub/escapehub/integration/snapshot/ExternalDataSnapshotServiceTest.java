@@ -7,8 +7,8 @@ import com.escapehub.escapehub.puzzle.repository.PuzzleRepository;
 
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.UUID;
 import java.util.List;

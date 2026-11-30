@@ -6,9 +6,9 @@ import com.escapehub.escapehub.mission.definition.entity.MissionVersion;
 import com.escapehub.escapehub.mission.definition.repository.MissionVersionRepository;
 import com.escapehub.escapehub.puzzle.entity.Puzzle;
 import com.escapehub.escapehub.puzzle.repository.PuzzleRepository;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -62,7 +62,7 @@ public class ExternalDataSnapshotService {
                         existingSnapshot.get().getNormalizedData(),
                         dataType
                 );
-            } catch (JsonProcessingException e) {
+            } catch (JacksonException e) {
                 throw new IllegalStateException(
                         "Failed to deserialize stored external data snapshot",
                         e
@@ -84,7 +84,7 @@ public class ExternalDataSnapshotService {
 
         try {
             normalizedData = objectMapper.writeValueAsString(data);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException(
                     "Failed to serialize external data",
                     e
