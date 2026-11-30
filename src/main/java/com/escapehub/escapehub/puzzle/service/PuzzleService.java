@@ -1,8 +1,13 @@
 package com.escapehub.escapehub.puzzle.service;
 
+import com.escapehub.escapehub.evidence.entity.Evidence;
+import com.escapehub.escapehub.evidence.repository.EvidenceRepository;
+import com.escapehub.escapehub.evidence.session.SessionEvidenceDiscovery;
+import com.escapehub.escapehub.evidence.session.SessionEvidenceDiscoveryRepository;
 import com.escapehub.escapehub.mission.map.entity.MissionNode;
 import com.escapehub.escapehub.mission.map.repository.MissionNodeRepository;
 import com.escapehub.escapehub.mission.session.entity.MissionSession;
+import com.escapehub.escapehub.mission.session.entity.MissionSessionStatus;
 import com.escapehub.escapehub.mission.session.entity.SessionMember;
 import com.escapehub.escapehub.mission.session.repository.MissionSessionRepository;
 import com.escapehub.escapehub.mission.session.repository.SessionMemberRepository;
@@ -18,9 +23,11 @@ import com.escapehub.escapehub.mission.progression.service.RoomProgressService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -34,6 +41,8 @@ public class PuzzleService {
     private final MissionNodeRepository missionNodeRepository;
     private final MissionSessionService missionSessionService;
     private final RoomProgressService roomProgressService;
+    private final EvidenceRepository evidenceRepository;
+    private final SessionEvidenceDiscoveryRepository discoveryRepository;
 
     public PuzzleService(
             PuzzleRepository puzzleRepository,
@@ -42,7 +51,9 @@ public class PuzzleService {
             SessionMemberRepository memberRepository,
             MissionNodeRepository missionNodeRepository,
             MissionSessionService missionSessionService,
-            RoomProgressService roomProgressService
+            RoomProgressService roomProgressService,
+            EvidenceRepository evidenceRepository,
+            SessionEvidenceDiscoveryRepository discoveryRepository
     ) {
         this.puzzleRepository = puzzleRepository;
         this.progressRepository = progressRepository;
@@ -51,6 +62,8 @@ public class PuzzleService {
         this.missionNodeRepository = missionNodeRepository;
         this.missionSessionService = missionSessionService;
         this.roomProgressService = roomProgressService;
+        this.evidenceRepository = evidenceRepository;
+        this.discoveryRepository = discoveryRepository;
     }
 
     @Transactional(readOnly = true)
@@ -105,6 +118,10 @@ public class PuzzleService {
                 ));
         requirePlayerInRoom(member, node.getId());
 
+        MissionSession activeSession = puzzle.isFinalPuzzle()
+                ? lockActiveSession(sessionId)
+                : session;
+
         SessionPuzzleProgress progress = progressRepository
                 .findBySessionIdAndPuzzleId(sessionId, puzzleId)
                 .orElseGet(() -> new SessionPuzzleProgress(sessionId, puzzleId));
@@ -114,6 +131,10 @@ public class PuzzleService {
                     puzzleId, true, true, progress.getAttemptsUsed(), false,
                     "This puzzle is already solved."
             );
+        }
+
+        if (puzzle.isFinalPuzzle()) {
+            requireRequiredEvidenceDiscovered(activeSession, puzzle);
         }
 
         progress.recordAttempt();
@@ -133,7 +154,7 @@ public class PuzzleService {
 
         boolean missionCompleted = false;
         if (puzzle.isFinalPuzzle()) {
-            missionSessionService.completeSession(session);
+            missionSessionService.completeSession(activeSession);
             missionCompleted = true;
         }
 
@@ -141,6 +162,66 @@ public class PuzzleService {
                 puzzleId, true, true, progress.getAttemptsUsed(), missionCompleted,
                 missionCompleted ? "Correct! You completed the mission." : "Correct!"
         );
+    }
+
+    private MissionSession lockActiveSession(UUID sessionId) {
+        MissionSession locked = sessionRepository.findByIdForUpdate(sessionId)
+                .orElseThrow(() -> new SessionException(
+                        SessionException.Reason.SESSION_NOT_FOUND,
+                        "Session not found."
+                ));
+
+        MissionSessionStatus currentStatus = sessionRepository.findStatusById(sessionId)
+                .orElse(null);
+
+        if (currentStatus != MissionSessionStatus.ACTIVE) {
+            throw new SessionException(
+                    SessionException.Reason.SESSION_NOT_ACTIVE,
+                    "This mission is no longer active."
+            );
+        }
+
+        return locked;
+    }
+
+    private void requireRequiredEvidenceDiscovered(MissionSession session, Puzzle puzzle) {
+        Set<String> requiredKeys = puzzle.getRequiredEvidenceKeys();
+        if (requiredKeys == null || requiredKeys.isEmpty()) {
+            return;
+        }
+
+        List<UUID> missionNodeIds = missionNodeRepository
+                .findByMissionVersionId(session.getMissionVersionId()).stream()
+                .map(MissionNode::getId)
+                .toList();
+
+        Map<String, Evidence> requiredByKey = missionNodeIds.isEmpty()
+                ? Map.of()
+                : evidenceRepository.findByNodeIdInAndEvidenceKeyIn(missionNodeIds, requiredKeys).stream()
+                .collect(Collectors.toMap(Evidence::getEvidenceKey, Function.identity(), (first, second) -> first));
+
+        Set<UUID> discoveredEvidenceIds = discoveryRepository
+                .findAllBySessionIdOrderByDiscoveredAtAsc(session.getId()).stream()
+                .map(SessionEvidenceDiscovery::getEvidenceId)
+                .collect(Collectors.toSet());
+
+        List<String> missing = new ArrayList<>();
+        for (String key : requiredKeys) {
+            Evidence evidence = requiredByKey.get(key);
+            if (evidence == null) {
+                missing.add(key);
+            } else if (!discoveredEvidenceIds.contains(evidence.getId())) {
+                missing.add(evidence.getTitle());
+            }
+        }
+
+        if (!missing.isEmpty()) {
+            throw new SessionException(
+                    SessionException.Reason.MISSING_REQUIRED_EVIDENCE,
+                    "Discover all required evidence before solving the final puzzle. Missing: "
+                            + String.join(", ", missing) + "."
+            );
+        }
     }
 
     static boolean isCorrect(String given, String expected) {

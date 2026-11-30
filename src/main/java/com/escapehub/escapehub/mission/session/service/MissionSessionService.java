@@ -12,10 +12,29 @@ import com.escapehub.escapehub.mission.map.entity.MissionNode;
 import com.escapehub.escapehub.mission.map.repository.MissionNodeRepository;
 import com.escapehub.escapehub.mission.session.entity.ParticipationStatus;
 import com.escapehub.escapehub.mission.progression.service.RoomProgressService;
+import com.escapehub.escapehub.mission.session.dto.MissionResultResponse;
+import com.escapehub.escapehub.evidence.entity.Evidence;
+import com.escapehub.escapehub.evidence.repository.EvidenceRepository;
+import com.escapehub.escapehub.evidence.session.SessionEvidenceDiscovery;
+import com.escapehub.escapehub.evidence.session.SessionEvidenceDiscoveryRepository;
+import com.escapehub.escapehub.puzzle.entity.Puzzle;
+import com.escapehub.escapehub.puzzle.entity.SessionPuzzleProgress;
+import com.escapehub.escapehub.puzzle.repository.PuzzleRepository;
+import com.escapehub.escapehub.puzzle.repository.SessionPuzzleProgressRepository;
+import com.escapehub.escapehub.user.entity.User;
+import com.escapehub.escapehub.user.repository.UserRepository;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 public class MissionSessionService {
@@ -23,17 +42,32 @@ public class MissionSessionService {
     private final SessionMemberRepository memberRepository;
     private final MissionNodeRepository missionNodeRepository;
     private final RoomProgressService roomProgressService;
+    private final SessionPuzzleProgressRepository puzzleProgressRepository;
+    private final PuzzleRepository puzzleRepository;
+    private final SessionEvidenceDiscoveryRepository evidenceDiscoveryRepository;
+    private final EvidenceRepository evidenceRepository;
+    private final UserRepository userRepository;
 
     public MissionSessionService(
             MissionSessionRepository sessionRepository,
             SessionMemberRepository memberRepository,
             MissionNodeRepository missionNodeRepository,
-            RoomProgressService roomProgressService
+            RoomProgressService roomProgressService,
+            SessionPuzzleProgressRepository puzzleProgressRepository,
+            PuzzleRepository puzzleRepository,
+            SessionEvidenceDiscoveryRepository evidenceDiscoveryRepository,
+            EvidenceRepository evidenceRepository,
+            UserRepository userRepository
     ) {
         this.sessionRepository = sessionRepository;
         this.memberRepository = memberRepository;
         this.missionNodeRepository = missionNodeRepository;
         this.roomProgressService = roomProgressService;
+        this.puzzleProgressRepository = puzzleProgressRepository;
+        this.puzzleRepository = puzzleRepository;
+        this.evidenceDiscoveryRepository = evidenceDiscoveryRepository;
+        this.evidenceRepository = evidenceRepository;
+        this.userRepository = userRepository;
     }
 
     @Transactional
@@ -204,6 +238,111 @@ public class MissionSessionService {
         memberRepository.saveAll(members);
 
         return session;
+    }
+
+    @Transactional(readOnly = true)
+    public MissionResultResponse getResults(UUID sessionId, UUID userId) {
+        MissionSession session = getSessionForUser(sessionId, userId);
+
+        if (session.getStatus() != MissionSessionStatus.COMPLETED) {
+            throw new SessionException(
+                    SessionException.Reason.SESSION_NOT_COMPLETED,
+                    "Results are available only after the mission is completed."
+            );
+        }
+
+        List<SessionPuzzleProgress> solvedProgress =
+                puzzleProgressRepository.findBySessionIdAndSolvedTrueOrderBySolvedAtAsc(sessionId);
+        List<SessionEvidenceDiscovery> discoveries =
+                evidenceDiscoveryRepository.findAllBySessionIdOrderByDiscoveredAtAsc(sessionId);
+        List<SessionMember> members = memberRepository.findBySessionId(sessionId);
+
+        Map<UUID, Puzzle> puzzlesById = puzzleRepository
+                .findAllById(solvedProgress.stream().map(SessionPuzzleProgress::getPuzzleId).toList())
+                .stream()
+                .collect(Collectors.toMap(Puzzle::getId, Function.identity()));
+
+        Map<UUID, Evidence> evidenceById = evidenceRepository
+                .findAllById(discoveries.stream().map(SessionEvidenceDiscovery::getEvidenceId).toList())
+                .stream()
+                .collect(Collectors.toMap(Evidence::getId, Function.identity()));
+
+        Set<UUID> userIds = new HashSet<>();
+        members.forEach(member -> userIds.add(member.getUserId()));
+        solvedProgress.stream().map(SessionPuzzleProgress::getSolvedByUserId)
+                .filter(Objects::nonNull).forEach(userIds::add);
+        discoveries.forEach(discovery -> userIds.add(discovery.getDiscoveredByUserId()));
+
+        Map<UUID, String> namesById = userRepository.findAllById(userIds).stream()
+                .collect(Collectors.toMap(User::getId, User::getDisplayName));
+
+        List<MissionResultResponse.SolvedPuzzle> solvedPuzzles = solvedProgress.stream()
+                .map(progress -> {
+                    Puzzle puzzle = puzzlesById.get(progress.getPuzzleId());
+                    return new MissionResultResponse.SolvedPuzzle(
+                            progress.getPuzzleId(),
+                            puzzle != null ? puzzle.getQuestion() : null,
+                            puzzle != null && puzzle.isFinalPuzzle(),
+                            progress.getAttemptsUsed(),
+                            progress.getSolvedByUserId(),
+                            nameOf(progress.getSolvedByUserId(), namesById),
+                            progress.getSolvedAt()
+                    );
+                })
+                .toList();
+
+        List<MissionResultResponse.DiscoveredEvidence> discoveredEvidence = discoveries.stream()
+                .map(discovery -> {
+                    Evidence evidence = evidenceById.get(discovery.getEvidenceId());
+                    return new MissionResultResponse.DiscoveredEvidence(
+                            discovery.getEvidenceId(),
+                            evidence != null ? evidence.getTitle() : null,
+                            discovery.getDiscoveredByUserId(),
+                            nameOf(discovery.getDiscoveredByUserId(), namesById),
+                            discovery.getDiscoveredAt()
+                    );
+                })
+                .toList();
+
+        Map<UUID, int[]> counts = new LinkedHashMap<>();
+        members.forEach(member -> counts.put(member.getUserId(), new int[2]));
+        solvedProgress.stream().map(SessionPuzzleProgress::getSolvedByUserId).filter(Objects::nonNull)
+                .forEach(id -> counts.computeIfAbsent(id, key -> new int[2])[0]++);
+        discoveries.forEach(discovery ->
+                counts.computeIfAbsent(discovery.getDiscoveredByUserId(), key -> new int[2])[1]++);
+
+        List<MissionResultResponse.PlayerContribution> contributions = counts.entrySet().stream()
+                .map(entry -> new MissionResultResponse.PlayerContribution(
+                        entry.getKey(),
+                        nameOf(entry.getKey(), namesById),
+                        entry.getValue()[0],
+                        entry.getValue()[1]
+                ))
+                .toList();
+
+        long totalSeconds = session.getStartedAt() != null && session.getCompletedAt() != null
+                ? Duration.between(session.getStartedAt(), session.getCompletedAt()).getSeconds()
+                : 0;
+
+        return new MissionResultResponse(
+                session.getId(),
+                session.getMissionVersionId(),
+                session.getMode(),
+                session.getStatus(),
+                session.getStartedAt(),
+                session.getCompletedAt(),
+                totalSeconds,
+                solvedPuzzles,
+                discoveredEvidence,
+                contributions
+        );
+    }
+
+    private static String nameOf(UUID userId, Map<UUID, String> namesById) {
+        if (userId == null) {
+            return null;
+        }
+        return namesById.getOrDefault(userId, "Unknown player");
     }
 
     private UUID findStartingNodeId(UUID missionVersionId) {

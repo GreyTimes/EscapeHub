@@ -1,6 +1,8 @@
 package com.escapehub.escapehub.puzzle.entity;
 
 import jakarta.persistence.*;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.UUID;
 
 @Entity
@@ -31,15 +33,45 @@ public class Puzzle {
     @Column(name = "final_puzzle", nullable = false)
     private boolean finalPuzzle;
 
+    @ElementCollection
+    @CollectionTable(
+            name = "puzzle_required_evidence",
+            joinColumns = @JoinColumn(name = "puzzle_id")
+    )
+    @Column(name = "evidence_key", nullable = false, length = 100)
+    private Set<String> requiredEvidenceKeys = new LinkedHashSet<>();
+
     public Puzzle() {
     }
 
     public Puzzle(UUID nodeId, String puzzleKey, String question, String correctAnswer, boolean finalPuzzle) {
+        this(nodeId, puzzleKey, question, correctAnswer, finalPuzzle, Set.of());
+    }
+
+    public Puzzle(
+            UUID nodeId,
+            String puzzleKey,
+            String question,
+            String correctAnswer,
+            boolean finalPuzzle,
+            Set<String> requiredEvidenceKeys
+    ) {
         this.nodeId = nodeId;
         this.puzzleKey = puzzleKey;
         this.question = question;
         this.correctAnswer = correctAnswer;
         this.finalPuzzle = finalPuzzle;
+        setRequiredEvidenceKeys(requiredEvidenceKeys);
+    }
+
+    public Set<String> getRequiredEvidenceKeys() {
+        return requiredEvidenceKeys;
+    }
+
+    public void setRequiredEvidenceKeys(Set<String> requiredEvidenceKeys) {
+        this.requiredEvidenceKeys = requiredEvidenceKeys == null
+                ? new LinkedHashSet<>()
+                : new LinkedHashSet<>(requiredEvidenceKeys);
     }
 
     public UUID getId() {

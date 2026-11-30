@@ -20,7 +20,9 @@ public class SessionException extends RuntimeException {
         NODE_NOT_CONNECTED,
         PUZZLE_NOT_FOUND,
         NOT_IN_PUZZLE_ROOM,
-        NODE_LOCKED
+        NODE_LOCKED,
+        MISSING_REQUIRED_EVIDENCE,
+        SESSION_NOT_COMPLETED
     }
 
     private final Reason reason;

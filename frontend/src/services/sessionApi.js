@@ -30,3 +30,16 @@ export function abandonSession(sessionId) {
         method: 'POST'
     });
 }
+
+// GET /api/v1/sessions/{sessionId}/results
+export function getSessionResults(sessionId) {
+    return apiRequest(`/sessions/${sessionId}/results`);
+}
+
+export const MISSION_COMPLETED_EVENT = 'escapehub:mission-completed';
+
+export function notifyMissionCompleted(sessionId) {
+    window.dispatchEvent(
+        new CustomEvent(MISSION_COMPLETED_EVENT, { detail: { sessionId } })
+    );
+}

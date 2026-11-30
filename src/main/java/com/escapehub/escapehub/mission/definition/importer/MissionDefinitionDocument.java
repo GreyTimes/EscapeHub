@@ -36,8 +36,12 @@ public record MissionDefinitionDocument(
             String node,
             String question,
             String correctAnswer,
-            Boolean finalPuzzle
+            Boolean finalPuzzle,
+            List<String> requiredEvidence
     ) {
+        public PuzzleData(String key, String node, String question, String correctAnswer, Boolean finalPuzzle) {
+            this(key, node, question, correctAnswer, finalPuzzle, null);
+        }
     }
 
     public record EvidenceData(String key, String node, String title, String description) {

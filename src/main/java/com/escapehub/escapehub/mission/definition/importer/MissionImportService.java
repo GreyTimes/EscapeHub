@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -156,7 +157,8 @@ public class MissionImportService {
                     puzzleData.key(),
                     puzzleData.question(),
                     puzzleData.correctAnswer(),
-                    Boolean.TRUE.equals(puzzleData.finalPuzzle())
+                    Boolean.TRUE.equals(puzzleData.finalPuzzle()),
+                    new LinkedHashSet<>(safe(puzzleData.requiredEvidence()))
             ));
         }
 
