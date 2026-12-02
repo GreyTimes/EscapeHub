@@ -60,3 +60,6 @@ public record MissionDefinitionDocument(
     public record UnlockConditionData(String type, String reference) {
     }
 }
+
+private PuzzleType type;
+private ExternalDataPuzzleConfiguration externalConfig;

@@ -228,3 +228,11 @@ public class MissionImportService {
         return values == null ? List.of() : values;
     }
 }
+
+if (puzzleDef.getType() == PuzzleType.EXTERNAL_DATA) {
+ExternalDataPuzzleConfiguration config =
+        importExtension.prepareExternalConfiguration(puzzleDef.getExternalConfig());
+
+    puzzle.setType(PuzzleType.EXTERNAL_DATA);
+    puzzle.setExternalConfiguration(config);
+}
