@@ -2,6 +2,7 @@ package com.escapehub.escapehub.mission.map.controller;
 
 import com.escapehub.escapehub.config.DevelopmentCurrentUserFilter;
 import com.escapehub.escapehub.mission.map.dto.MapNodeResponse;
+import com.escapehub.escapehub.mission.map.dto.MapPlayerResponse;
 import com.escapehub.escapehub.mission.map.dto.MapResponse;
 import com.escapehub.escapehub.mission.map.service.MissionMapService;
 import com.escapehub.escapehub.mission.session.controller.SessionExceptionHandler;
@@ -170,5 +171,35 @@ class MissionMapControllerTest {
                 .andExpect(jsonPath("$.nodes[0].unlocked").value(true))
                 .andExpect(jsonPath("$.nodes[1].progressStatus").value("NOT_VISITED"))
                 .andExpect(jsonPath("$.nodes[1].unlocked").value(false));
+    }
+
+    @Test
+    void getMapReturnsPositionsOfActivePlayers() throws Exception {
+        UUID teammateId = UUID.randomUUID();
+        MapResponse base = sampleMap(startNodeId);
+        MapResponse map = new MapResponse(
+                base.sessionId(),
+                base.missionVersionId(),
+                base.currentNodeId(),
+                base.nodes(),
+                base.connections(),
+                List.of(
+                        new MapPlayerResponse(userId, "Player One", startNodeId, true),
+                        new MapPlayerResponse(teammateId, "Player Two", targetNodeId, false)
+                )
+        );
+
+        when(missionMapService.getMap(sessionId, userId)).thenReturn(map);
+
+        mockMvc.perform(get("/api/v1/sessions/{sessionId}/map", sessionId)
+                        .requestAttr(USER_ATTRIBUTE, userId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.players.length()").value(2))
+                .andExpect(jsonPath("$.players[0].displayName").value("Player One"))
+                .andExpect(jsonPath("$.players[0].currentNodeId").value(startNodeId.toString()))
+                .andExpect(jsonPath("$.players[0].currentPlayer").value(true))
+                .andExpect(jsonPath("$.players[1].userId").value(teammateId.toString()))
+                .andExpect(jsonPath("$.players[1].currentNodeId").value(targetNodeId.toString()))
+                .andExpect(jsonPath("$.players[1].currentPlayer").value(false));
     }
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { getSessionMap, movePlayerLocation } from './explorationApi';
 import MapRoom from './MapRoom';
+import MapPlayerMarker from './MapPlayerMarker';
 import RoomDetails from './RoomDetails';
 
 const MAP_WIDTH = 640;
@@ -44,7 +45,7 @@ function computeNodePositions(nodes) {
     return positions;
 }
 
-function InvestigationMap({ sessionId }) {
+function InvestigationMap({ sessionId, inventoryFull, onInventoryChanged }) {
     const [mapData, setMapData] = useState(null);
     const [selectedNodeId, setSelectedNodeId] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -117,6 +118,16 @@ function InvestigationMap({ sessionId }) {
     const connectedIds = new Set(currentNode?.connectedNodeIds ?? []);
     const selectedNode = nodesById.get(selectedNodeId) ?? currentNode ?? nodes[0] ?? null;
     const availableMoves = nodes.filter((n) => connectedIds.has(n.id));
+    const players = mapData.players ?? [];
+    const playersByNode = new Map();
+    for (const player of players) {
+        if (!player.currentNodeId) {
+            continue;
+        }
+        const list = playersByNode.get(player.currentNodeId) ?? [];
+        list.push(player);
+        playersByNode.set(player.currentNodeId, list);
+    }
 
     return (
         <div style={{ marginTop: '20px' }}>
@@ -127,7 +138,7 @@ function InvestigationMap({ sessionId }) {
                 {currentNode ? currentNode.title : 'Not placed in a room yet'}
                 {' '}
                 <button type="button" onClick={loadMap} disabled={loading || moving}>
-                    Refresh Map
+                    {loading ? 'Refreshing...' : 'Refresh Map & Players'}
                 </button>
             </p>
 
@@ -199,7 +210,51 @@ function InvestigationMap({ sessionId }) {
                                 onSelect={handleSelectNode}
                             />
                         ))}
+
+                        {nodes.map((node) => {
+                            const playersHere = playersByNode.get(node.id);
+                            const position = positions.get(node.id);
+                            if (!playersHere || !position) {
+                                return null;
+                            }
+
+                            return (
+                                <div
+                                    key={`players-${node.id}`}
+                                    style={{
+                                        position: 'absolute',
+                                        left: `${position.x}px`,
+                                        top: `${position.y + 40}px`,
+                                        transform: 'translateX(-50%)',
+                                        display: 'flex',
+                                        flexWrap: 'wrap',
+                                        justifyContent: 'center',
+                                        gap: '4px',
+                                        maxWidth: '200px',
+                                        pointerEvents: 'none'
+                                    }}
+                                >
+                                    {playersHere.map((player) => (
+                                        <MapPlayerMarker key={player.userId} player={player} />
+                                    ))}
+                                </div>
+                            );
+                        })}
                     </div>
+
+                    {players.length > 0 && (
+                        <p style={{ marginTop: '8px' }}>
+                            <strong>Players:</strong>{' '}
+                            {players.map((player, index) => (
+                                <span key={player.userId}>
+                                    {index > 0 && ', '}
+                                    {player.currentPlayer ? 'You' : player.displayName}
+                                    {' – '}
+                                    {nodesById.get(player.currentNodeId)?.title ?? 'unknown room'}
+                                </span>
+                            ))}
+                        </p>
+                    )}
 
                     {error && (
                         <p role="alert" style={{ color: '#b91c1c', marginTop: '12px' }}>
@@ -216,6 +271,9 @@ function InvestigationMap({ sessionId }) {
                         moving={moving}
                         onMove={handleMove}
                         onProgressChanged={loadMap}
+                        playersHere={selectedNode ? playersByNode.get(selectedNode.id) ?? [] : []}
+                        inventoryFull={inventoryFull}
+                        onInventoryChanged={onInventoryChanged}
                     />
                 </>
             )}

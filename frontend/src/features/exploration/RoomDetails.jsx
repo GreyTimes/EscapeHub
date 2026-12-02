@@ -1,5 +1,6 @@
 import RoomPuzzles from '../puzzle/RoomPuzzles';
 import AvailableEvidence from '../evidence/AvailableEvidence';
+import AvailableRoomItems from '../inventory/AvailableRoomItems';
 
 function formatProgressStatus(status) {
     switch (status) {
@@ -20,7 +21,10 @@ function RoomDetails({
     availableMoves,
     moving,
     onMove,
-    onProgressChanged
+    onProgressChanged,
+    playersHere = [],
+    inventoryFull = false,
+    onInventoryChanged
 }) {
     if (!room) {
         return <p>Select a room on the map to view its details.</p>;
@@ -55,6 +59,17 @@ function RoomDetails({
                     Access: <strong>{isUnlocked ? 'Unlocked' : 'Locked'}</strong>
                     {' | '}
                     Coordinates: ({room.mapX}, {room.mapY})
+                </small>
+            </p>
+
+            <p>
+                <small>
+                    Players here:{' '}
+                    {playersHere.length === 0
+                        ? 'nobody'
+                        : playersHere
+                            .map((player) => (player.currentPlayer ? 'You' : player.displayName))
+                            .join(', ')}
                 </small>
             </p>
 
@@ -134,6 +149,13 @@ function RoomDetails({
                         sessionId={sessionId}
                         roomId={room.id}
                         onProgressChanged={onProgressChanged}
+                    />
+
+                    <AvailableRoomItems
+                        sessionId={sessionId}
+                        roomId={room.id}
+                        inventoryFull={inventoryFull}
+                        onInventoryChanged={onInventoryChanged}
                     />
                 </>
             )}
