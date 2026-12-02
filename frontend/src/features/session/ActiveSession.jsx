@@ -8,6 +8,8 @@ import {
 import InvestigationMap from '../exploration/InvestigationMap';
 import EvidenceJournal from '../evidence/EvidenceJournal';
 import MissionResults from './MissionResults';
+import InventoryBar from '../inventory/InventoryBar';
+import { getPlayerInventory, INVENTORY_SLOTS } from '../inventory/inventoryApi';
 
 const STATUS_REFRESH_MS = 10000;
 
@@ -15,6 +17,9 @@ function ActiveSession({ session, onSessionAbandoned }) {
     const [currentSession, setCurrentSession] = useState(session);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
+    const [inventory, setInventory] = useState([]);
+    const [inventoryLoading, setInventoryLoading] = useState(false);
+    const [inventoryError, setInventoryError] = useState(null);
 
     useEffect(() => {
         setCurrentSession(session);
@@ -22,6 +27,26 @@ function ActiveSession({ session, onSessionAbandoned }) {
 
     const sessionId = currentSession.id;
     const isActive = currentSession.status === 'ACTIVE';
+
+    async function loadInventory() {
+        setInventoryLoading(true);
+        setInventoryError(null);
+
+        try {
+            const items = await getPlayerInventory(sessionId);
+            setInventory(items ?? []);
+        } catch (requestError) {
+            setInventoryError(requestError.message);
+        } finally {
+            setInventoryLoading(false);
+        }
+    }
+
+    useEffect(() => {
+        if (isActive) {
+            loadInventory();
+        }
+    }, [sessionId, isActive]);
 
     useEffect(() => {
         if (!isActive) {
@@ -102,7 +127,11 @@ function ActiveSession({ session, onSessionAbandoned }) {
                         {loading ? 'Abandoning...' : 'Abandon Session'}
                     </button>
 
-                    <InvestigationMap sessionId={sessionId} />
+                    <InvestigationMap
+                        sessionId={sessionId}
+                        inventoryFull={inventory.length >= INVENTORY_SLOTS}
+                        onInventoryChanged={loadInventory}
+                    />
                 </>
             )}
 
@@ -113,6 +142,15 @@ function ActiveSession({ session, onSessionAbandoned }) {
             )}
 
             <EvidenceJournal sessionId={sessionId} />
+
+            {isActive && (
+                <InventoryBar
+                    items={inventory}
+                    loading={inventoryLoading}
+                    error={inventoryError}
+                    onRefresh={loadInventory}
+                />
+            )}
         </section>
     );
 }

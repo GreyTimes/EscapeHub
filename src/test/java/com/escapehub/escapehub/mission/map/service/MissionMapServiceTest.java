@@ -247,6 +247,60 @@ class MissionMapServiceTest {
     }
 
     @Test
+    void movePlayerReturnsUpdatedPositionsForTeam() {
+        UUID startNodeId = UUID.randomUUID();
+        UUID targetNodeId = UUID.randomUUID();
+        UUID teammateId = UUID.randomUUID();
+
+        MissionSession session = new MissionSession(missionVersionId, SessionMode.TEAM, UUID.randomUUID(), userId);
+        session.setId(sessionId);
+
+        SessionMember member = new SessionMember(sessionId, userId);
+        member.setCurrentNodeId(startNodeId);
+
+        SessionMember teammate = new SessionMember(sessionId, teammateId);
+        teammate.setCurrentNodeId(startNodeId);
+
+        User currentUser = new User("Current Player", UserRole.PLAYER);
+        currentUser.setId(userId);
+        User teammateUser = new User("Teammate", UserRole.PLAYER);
+        teammateUser.setId(teammateId);
+
+        MissionNode startNode = createNode(startNodeId, "entry", "Entry Hall", 100, 100, true);
+        MissionNode targetNode = createNode(targetNodeId, "library", "Library", 300, 150, false);
+
+        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
+        when(memberRepository.findBySessionIdAndUserId(sessionId, userId)).thenReturn(Optional.of(member));
+        when(missionNodeRepository.findById(targetNodeId)).thenReturn(Optional.of(targetNode));
+        when(nodeConnectionRepository.existsBySourceNodeIdAndTargetNodeId(startNodeId, targetNodeId))
+                .thenReturn(true);
+        when(roomProgressService.isNodeUnlocked(sessionId, missionVersionId, targetNodeId))
+                .thenReturn(true);
+        when(missionNodeRepository.findByMissionVersionId(missionVersionId))
+                .thenReturn(List.of(startNode, targetNode));
+        when(nodeConnectionRepository.findBySourceNodeIdIn(List.of(startNodeId, targetNodeId)))
+                .thenReturn(List.of(createConnection(startNodeId, targetNodeId)));
+        when(memberRepository.findBySessionId(sessionId)).thenReturn(List.of(member, teammate));
+        when(userRepository.findAllById(List.of(userId, teammateId)))
+                .thenReturn(List.of(currentUser, teammateUser));
+
+        MapResponse response = mapService.movePlayer(sessionId, targetNodeId, userId);
+
+        MapPlayerResponse movedPlayer = response.players().stream()
+                .filter(MapPlayerResponse::currentPlayer)
+                .findFirst()
+                .orElseThrow();
+        MapPlayerResponse otherPlayer = response.players().stream()
+                .filter(player -> player.userId().equals(teammateId))
+                .findFirst()
+                .orElseThrow();
+
+        assertEquals(targetNodeId, movedPlayer.currentNodeId());
+        assertEquals(startNodeId, otherPlayer.currentNodeId());
+        assertFalse(otherPlayer.currentPlayer());
+    }
+
+    @Test
     void movePlayerToReverseConnectedNodeUpdatesCurrentNodeId() {
         UUID startNodeId = UUID.randomUUID();
         UUID libraryNodeId = UUID.randomUUID();
