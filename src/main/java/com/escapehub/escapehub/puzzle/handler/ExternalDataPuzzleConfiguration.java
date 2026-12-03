@@ -1,4 +1,4 @@
-package com.escapehub.escapehub.mission.puzzle.handler;
+package com.escapehub.escapehub.puzzle.handler;
 
 import java.util.List;
 import java.util.Locale;

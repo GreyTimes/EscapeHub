@@ -1,5 +1,7 @@
 package com.escapehub.escapehub.mission.definition.importer;
 
+import com.escapehub.escapehub.puzzle.entity.PuzzleType;
+import com.escapehub.escapehub.puzzle.handler.ExternalDataPuzzleConfiguration;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -18,6 +20,71 @@ class MissionDefinitionValidatorTest {
     @Test
     void acceptsExistingMissionDefinitionWithoutUnlockRules() {
         assertDoesNotThrow(() -> validator.validate(validDocument(null)));
+    }
+
+    @Test
+    void acceptsValidExternalDataPuzzleDefinition() {
+        MissionDefinitionDocument document = externalDataDocument(
+                new ExternalDataPuzzleConfiguration(
+                        ExternalDataPuzzleConfiguration.ExternalSource.WIKIDATA,
+                        "Napoleon Bonaparte",
+                        "Napoleon Bonaparte",
+                        List.of("Napoleon", "Napoleon I"),
+                        true
+                )
+        );
+
+        assertDoesNotThrow(() -> validator.validate(document));
+    }
+
+    @Test
+    void rejectsExternalDataPuzzleWithoutConfiguration() {
+        MissionDefinitionDocument document = externalDataDocument(null);
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+
+        assertTrue(exception.getMessage().contains("externalConfig"));
+    }
+
+    @Test
+    void rejectsExternalDataPuzzleWithBlankQuery() {
+        MissionDefinitionDocument document = externalDataDocument(
+                new ExternalDataPuzzleConfiguration(
+                        ExternalDataPuzzleConfiguration.ExternalSource.OPEN_LIBRARY,
+                        " ",
+                        "Fantastic Mr. Fox",
+                        List.of(),
+                        true
+                )
+        );
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+
+        assertTrue(exception.getMessage().contains("query"));
+    }
+
+    @Test
+    void rejectsExternalDataPuzzleWithoutExpectedOrAcceptedAnswers() {
+        MissionDefinitionDocument document = externalDataDocument(
+                new ExternalDataPuzzleConfiguration(
+                        ExternalDataPuzzleConfiguration.ExternalSource.WIKIDATA,
+                        "Napoleon",
+                        null,
+                        List.of(),
+                        true
+                )
+        );
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
     }
 
     @Test
@@ -277,6 +344,45 @@ class MissionDefinitionValidatorTest {
                 ),
                 List.of(),
                 unlockRules
+        );
+    }
+
+    private MissionDefinitionDocument externalDataDocument(
+            ExternalDataPuzzleConfiguration externalConfig
+    ) {
+        return new MissionDefinitionDocument(
+                1,
+                new MissionDefinitionDocument.MissionData(
+                        "sample",
+                        "Sample",
+                        "A test mission.",
+                        1
+                ),
+                List.of(
+                        node("entry", true),
+                        node("vault", false)
+                ),
+                List.of(
+                        new MissionDefinitionDocument.ConnectionData(
+                                "entry",
+                                "vault"
+                        )
+                ),
+                List.of(
+                        new MissionDefinitionDocument.PuzzleData(
+                                "napoleon",
+                                "entry",
+                                "Identify the historical figure.",
+                                null,
+                                false,
+                                List.of(),
+                                PuzzleType.EXTERNAL_DATA,
+                                externalConfig
+                        )
+                ),
+                List.of(),
+                List.of(),
+                List.of()
         );
     }
 

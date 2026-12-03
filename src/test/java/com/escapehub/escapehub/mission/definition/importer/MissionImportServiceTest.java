@@ -1,6 +1,8 @@
+
 package com.escapehub.escapehub.mission.definition.importer;
 
 import com.escapehub.escapehub.evidence.repository.EvidenceRepository;
+import com.escapehub.escapehub.integration.snapshot.MissionVersionSnapshotPreparationRequestedEvent;
 import com.escapehub.escapehub.inventory.repository.InventoryItemRepository;
 import com.escapehub.escapehub.mission.definition.entity.Mission;
 import com.escapehub.escapehub.mission.definition.entity.MissionVersion;
@@ -15,6 +17,9 @@ import com.escapehub.escapehub.mission.definition.repository.NodeUnlockRuleRepos
 import com.escapehub.escapehub.mission.map.entity.MissionNode;
 import com.escapehub.escapehub.mission.map.repository.MissionNodeRepository;
 import com.escapehub.escapehub.mission.map.repository.NodeConnectionRepository;
+import com.escapehub.escapehub.puzzle.entity.Puzzle;
+import com.escapehub.escapehub.puzzle.entity.PuzzleType;
+import com.escapehub.escapehub.puzzle.handler.ExternalDataPuzzleConfiguration;
 import com.escapehub.escapehub.puzzle.repository.PuzzleRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,14 +27,15 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
@@ -67,6 +73,12 @@ class MissionImportServiceTest {
     @Mock
     private NodeUnlockConditionRepository nodeUnlockConditionRepository;
 
+    @Mock
+    private MissionDefinitionValidator validator;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     private MissionImportService importService;
 
     private final UUID missionId = UUID.randomUUID();
@@ -86,7 +98,8 @@ class MissionImportServiceTest {
                 inventoryItemRepository,
                 nodeUnlockRuleRepository,
                 nodeUnlockConditionRepository,
-                new MissionDefinitionValidator()
+                validator,
+                eventPublisher
         );
 
         mission = new Mission();
@@ -97,6 +110,7 @@ class MissionImportServiceTest {
 
     @Test
     void importMission_persistsUnlockRulesAndConditionsForTheMissionVersion() {
+
         String sourceJson = "{\"mission\":\"sample\",\"version\":2}";
 
         MissionDefinitionDocument definition = validDefinition();
@@ -219,10 +233,115 @@ class MissionImportServiceTest {
                 savedRules.get(1).getId(),
                 savedConditions.get(2).getNodeUnlockRuleId()
         );
+
+        verify(eventPublisher).publishEvent(
+                new MissionVersionSnapshotPreparationRequestedEvent(versionId)
+        );
     }
 
     @Test
-    void importMission_sameVersionAndSameJsonDoesNotDuplicateUnlockRules() {
+    void importMission_persistsExternalDataPuzzleConfiguration() {
+
+        String sourceJson = "{\"mission\":\"sample\",\"version\":2}";
+
+        ExternalDataPuzzleConfiguration externalConfig =
+                new ExternalDataPuzzleConfiguration(
+                        ExternalDataPuzzleConfiguration.ExternalSource.WIKIDATA,
+                        "Napoleon Bonaparte",
+                        "Napoleon Bonaparte",
+                        List.of("Napoleon", "Napoleon I"),
+                        true
+                );
+
+        MissionDefinitionDocument definition = new MissionDefinitionDocument(
+                1,
+                new MissionDefinitionDocument.MissionData(
+                        "sample",
+                        "Sample",
+                        "A test mission.",
+                        2
+                ),
+                List.of(
+                        new MissionDefinitionDocument.NodeData(
+                                "entry",
+                                "Entry",
+                                "Start",
+                                new MissionDefinitionDocument.Position(50, 10),
+                                true
+                        ),
+                        new MissionDefinitionDocument.NodeData(
+                                "vault",
+                                "Vault",
+                                "Locked room",
+                                new MissionDefinitionDocument.Position(50, 90),
+                                false
+                        )
+                ),
+                List.of(),
+                List.of(
+                        new MissionDefinitionDocument.PuzzleData(
+                                "napoleon",
+                                "entry",
+                                "Identify the historical figure.",
+                                null,
+                                false,
+                                List.of(),
+                                PuzzleType.EXTERNAL_DATA,
+                                externalConfig
+                        )
+                ),
+                List.of(),
+                List.of(),
+                List.of()
+        );
+
+        when(missionRepository.findByMissionKey("sample"))
+                .thenReturn(Optional.of(mission));
+
+        when(missionVersionRepository.findByMissionIdAndVersionNumber(missionId, 2))
+                .thenReturn(Optional.empty());
+
+        when(missionVersionRepository.saveAndFlush(any(MissionVersion.class)))
+                .thenAnswer(invocation -> {
+                    MissionVersion version = invocation.getArgument(0);
+                    version.setId(versionId);
+                    return version;
+                });
+
+        when(missionNodeRepository.save(any(MissionNode.class)))
+                .thenAnswer(invocation -> {
+                    MissionNode node = invocation.getArgument(0);
+                    node.setId(UUID.randomUUID());
+                    return node;
+                });
+
+        importService.importMission(definition, sourceJson);
+
+        ArgumentCaptor<Puzzle> puzzleCaptor =
+                ArgumentCaptor.forClass(Puzzle.class);
+
+        verify(puzzleRepository).save(puzzleCaptor.capture());
+
+        Puzzle savedPuzzle = puzzleCaptor.getValue();
+
+        assertEquals(PuzzleType.EXTERNAL_DATA, savedPuzzle.getType());
+        assertEquals("WIKIDATA", savedPuzzle.getExternalSource());
+        assertEquals("Napoleon Bonaparte", savedPuzzle.getExternalQuery());
+        assertEquals("Napoleon Bonaparte", savedPuzzle.getExternalExpectedAnswer());
+        assertEquals(
+                Set.of("Napoleon", "Napoleon I"),
+                savedPuzzle.getExternalAcceptedAnswers()
+        );
+        assertTrue(savedPuzzle.isExternalCaseInsensitive());
+
+        verify(eventPublisher).publishEvent(
+                new MissionVersionSnapshotPreparationRequestedEvent(versionId)
+        );
+    }
+
+    @Test
+    void importMission_sameVersionAndSameJsonRequestsSnapshotPreparationAgain() {
+
         String sourceJson = "{\"mission\":\"sample\",\"version\":2}";
 
         MissionVersion existingVersion = new MissionVersion();
@@ -250,6 +369,11 @@ class MissionImportServiceTest {
 
         verify(missionNodeRepository, never())
                 .save(any(MissionNode.class));
+
+        // Re-importing identical content must retry snapshot preparation.
+        verify(eventPublisher).publishEvent(
+                new MissionVersionSnapshotPreparationRequestedEvent(versionId)
+        );
     }
 
     private MissionDefinitionDocument validDefinition() {

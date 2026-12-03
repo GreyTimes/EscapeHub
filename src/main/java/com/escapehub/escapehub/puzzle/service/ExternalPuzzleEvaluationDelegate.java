@@ -1,33 +1,45 @@
-package com.escapehub.escapehub.mission.puzzle.service;
+package com.escapehub.escapehub.puzzle.service;
 
-import com.escapehub.escapehub.mission.puzzle.entity.Puzzle;
-import com.escapehub.escapehub.mission.puzzle.entity.PuzzleType;
-import com.escapehub.escapehub.mission.puzzle.handler.ExternalDataPuzzleConfiguration;
-import com.escapehub.escapehub.mission.puzzle.handler.ExternalDataPuzzleHandler;
+import com.escapehub.escapehub.puzzle.entity.PuzzleType;
+import com.escapehub.escapehub.puzzle.handler.ExternalDataPuzzleConfiguration;
+import com.escapehub.escapehub.puzzle.handler.ExternalDataPuzzleHandler;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+
+import java.util.UUID;
 
 @Service
 public class ExternalPuzzleEvaluationDelegate {
 
     private final ExternalDataPuzzleHandler externalDataPuzzleHandler;
 
-    public ExternalPuzzleEvaluationDelegate(ExternalDataPuzzleHandler externalDataPuzzleHandler) {
+    public ExternalPuzzleEvaluationDelegate(
+            ExternalDataPuzzleHandler externalDataPuzzleHandler
+    ) {
         this.externalDataPuzzleHandler = externalDataPuzzleHandler;
     }
 
     public boolean evaluateExternalPuzzle(
-            Puzzle puzzle,
+            PuzzleType type,
+            UUID missionVersionId,
+            UUID puzzleId,
             ExternalDataPuzzleConfiguration config,
             String answer
     ) {
-        if (puzzle.getType() != PuzzleType.EXTERNAL_DATA) {
-            throw new IllegalArgumentException("Expected EXTERNAL_DATA puzzle type, got: " + puzzle.getType());
+        if (type != PuzzleType.EXTERNAL_DATA) {
+            throw new IllegalArgumentException(
+                    "Expected EXTERNAL_DATA puzzle type, got: " + type
+            );
         }
 
         try {
-            return externalDataPuzzleHandler.evaluateAnswer(puzzle, config, answer);
+            return externalDataPuzzleHandler.evaluateAnswer(
+                    missionVersionId,
+                    puzzleId,
+                    config,
+                    answer
+            );
         } catch (ExternalDataPuzzleHandler.ExternalDataUnavailableException ex) {
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE,

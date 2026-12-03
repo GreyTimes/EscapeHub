@@ -12,6 +12,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.util.UUID;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -21,7 +22,6 @@ class ExternalDataSnapshotServiceTest {
     @Test
     void shouldSaveSnapshotWhenNoExistingSnapshot() {
 
-        // Arrange
         ExternalDataSnapshotRepository snapshotRepository =
                 mock(ExternalDataSnapshotRepository.class);
 
@@ -48,10 +48,10 @@ class ExternalDataSnapshotServiceTest {
         Puzzle puzzle = mock(Puzzle.class);
 
         when(missionVersionRepository.findById(missionVersionId))
-                .thenReturn(java.util.Optional.of(missionVersion));
+                .thenReturn(Optional.of(missionVersion));
 
         when(puzzleRepository.findById(puzzleId))
-                .thenReturn(java.util.Optional.of(puzzle));
+                .thenReturn(Optional.of(puzzle));
 
         when(snapshotRepository
                 .findByMissionVersion_IdAndPuzzle_IdAndSource(
@@ -59,11 +59,10 @@ class ExternalDataSnapshotServiceTest {
                         puzzleId,
                         "TEST_SOURCE"
                 ))
-                .thenReturn(java.util.Optional.empty());
+                .thenReturn(Optional.empty());
 
         List<String> fetchedData = List.of("data1", "data2");
 
-        // Act
         List<String> result = service.getOrCreateSnapshot(
                 missionVersionId,
                 puzzleId,
@@ -72,15 +71,14 @@ class ExternalDataSnapshotServiceTest {
                 new TypeReference<List<String>>() {}
         );
 
-        // Assert
         assertEquals(fetchedData, result);
 
         verify(snapshotRepository).save(any(ExternalDataSnapshot.class));
     }
+
     @Test
     void shouldReturnExistingSnapshotWithoutFetchingNewData() {
 
-        // Arrange
         ExternalDataSnapshotRepository snapshotRepository =
                 mock(ExternalDataSnapshotRepository.class);
 
@@ -122,9 +120,8 @@ class ExternalDataSnapshotServiceTest {
                         puzzleId,
                         "TEST_SOURCE"
                 ))
-                .thenReturn(java.util.Optional.of(existingSnapshot));
+                .thenReturn(Optional.of(existingSnapshot));
 
-        // Act
         List<String> result = service.getOrCreateSnapshot(
                 missionVersionId,
                 puzzleId,
@@ -133,15 +130,14 @@ class ExternalDataSnapshotServiceTest {
                 new TypeReference<List<String>>() {}
         );
 
-        // Assert
         assertEquals(oldData, result);
 
         verify(snapshotRepository, never()).save(any());
     }
+
     @Test
     void shouldCreateSeparateSnapshotsForDifferentMissionVersions() {
 
-        // Arrange
         ExternalDataSnapshotRepository snapshotRepository =
                 mock(ExternalDataSnapshotRepository.class);
 
@@ -175,7 +171,7 @@ class ExternalDataSnapshotServiceTest {
                         puzzleId,
                         "TEST_SOURCE"
                 ))
-                .thenReturn(java.util.Optional.empty());
+                .thenReturn(Optional.empty());
 
         when(snapshotRepository
                 .findByMissionVersion_IdAndPuzzle_IdAndSource(
@@ -183,21 +179,20 @@ class ExternalDataSnapshotServiceTest {
                         puzzleId,
                         "TEST_SOURCE"
                 ))
-                .thenReturn(java.util.Optional.empty());
+                .thenReturn(Optional.empty());
 
         when(missionVersionRepository.findById(missionVersionId1))
-                .thenReturn(java.util.Optional.of(missionVersion1));
+                .thenReturn(Optional.of(missionVersion1));
 
         when(missionVersionRepository.findById(missionVersionId2))
-                .thenReturn(java.util.Optional.of(missionVersion2));
+                .thenReturn(Optional.of(missionVersion2));
 
         when(puzzleRepository.findById(puzzleId))
-                .thenReturn(java.util.Optional.of(puzzle));
+                .thenReturn(Optional.of(puzzle));
 
         List<String> version1Data = List.of("data from version 1");
         List<String> version2Data = List.of("data from version 2");
 
-        // Act
         List<String> result1 = service.getOrCreateSnapshot(
                 missionVersionId1,
                 puzzleId,
@@ -214,17 +209,16 @@ class ExternalDataSnapshotServiceTest {
                 new TypeReference<List<String>>() {}
         );
 
-        // Assert
         assertEquals(version1Data, result1);
         assertEquals(version2Data, result2);
 
         verify(snapshotRepository, times(2))
                 .save(any(ExternalDataSnapshot.class));
     }
+
     @Test
     void shouldNotSaveSnapshotWhenDataFetchFails() {
 
-        // Arrange
         ExternalDataSnapshotRepository snapshotRepository =
                 mock(ExternalDataSnapshotRepository.class);
 
@@ -253,9 +247,8 @@ class ExternalDataSnapshotServiceTest {
                         puzzleId,
                         "TEST_SOURCE"
                 ))
-                .thenReturn(java.util.Optional.empty());
+                .thenReturn(Optional.empty());
 
-        // Act & Assert
         assertThrows(
                 RuntimeException.class,
                 () -> service.getOrCreateSnapshot(
@@ -269,17 +262,15 @@ class ExternalDataSnapshotServiceTest {
                 )
         );
 
-        // Verify that no snapshot was saved
         verify(snapshotRepository, never()).save(any());
 
-        // Entity lookup should not happen after the failed fetch
         verify(missionVersionRepository, never()).findById(any());
         verify(puzzleRepository, never()).findById(any());
     }
+
     @Test
     void shouldNotCreateDuplicateSnapshotsForSamePuzzleAndMissionVersion() {
 
-        // Arrange
         ExternalDataSnapshotRepository snapshotRepository =
                 mock(ExternalDataSnapshotRepository.class);
 
@@ -321,21 +312,19 @@ class ExternalDataSnapshotServiceTest {
                         "TEST_SOURCE"
                 ))
                 .thenReturn(
-                        java.util.Optional.empty(),
-                        java.util.Optional.of(existingSnapshot)
+                        Optional.empty(),
+                        Optional.of(existingSnapshot)
                 );
 
         when(missionVersionRepository.findById(missionVersionId))
-                .thenReturn(java.util.Optional.of(missionVersion));
+                .thenReturn(Optional.of(missionVersion));
 
         when(puzzleRepository.findById(puzzleId))
-                .thenReturn(java.util.Optional.of(puzzle));
+                .thenReturn(Optional.of(puzzle));
 
-        // Count how many times the fetcher is called
         java.util.concurrent.atomic.AtomicInteger fetchCounter =
                 new java.util.concurrent.atomic.AtomicInteger();
 
-        // Act
         List<String> firstResult = service.getOrCreateSnapshot(
                 missionVersionId,
                 puzzleId,
@@ -358,7 +347,6 @@ class ExternalDataSnapshotServiceTest {
                 new TypeReference<List<String>>() {}
         );
 
-        // Assert
         assertEquals(data, firstResult);
         assertEquals(data, secondResult);
 
@@ -366,5 +354,106 @@ class ExternalDataSnapshotServiceTest {
 
         verify(snapshotRepository, times(1))
                 .save(any(ExternalDataSnapshot.class));
+    }
+
+    @Test
+    void shouldFindExistingSnapshotWithoutCreatingOrFetchingData() {
+
+        ExternalDataSnapshotRepository snapshotRepository =
+                mock(ExternalDataSnapshotRepository.class);
+
+        MissionVersionRepository missionVersionRepository =
+                mock(MissionVersionRepository.class);
+
+        PuzzleRepository puzzleRepository =
+                mock(PuzzleRepository.class);
+
+        ExternalDataSnapshotService service =
+                new ExternalDataSnapshotService(
+                        snapshotRepository,
+                        missionVersionRepository,
+                        puzzleRepository,
+                        new ObjectMapper()
+                );
+
+        UUID missionVersionId = UUID.randomUUID();
+        UUID puzzleId = UUID.randomUUID();
+
+        ExternalDataSnapshot existingSnapshot = new ExternalDataSnapshot(
+                mock(MissionVersion.class),
+                mock(Puzzle.class),
+                "WIKIDATA_SEARCH",
+                "[{\"id\":\"Q517\",\"label\":\"Napoleon Bonaparte\"}]"
+        );
+
+        when(snapshotRepository.findByMissionVersion_IdAndPuzzle_IdAndSource(
+                missionVersionId,
+                puzzleId,
+                "WIKIDATA_SEARCH"
+        )).thenReturn(Optional.of(existingSnapshot));
+
+        Optional<ExternalDataSnapshot> result = service.findExistingSnapshot(
+                missionVersionId,
+                puzzleId,
+                "WIKIDATA_SEARCH"
+        );
+
+        assertTrue(result.isPresent());
+        assertSame(existingSnapshot, result.get());
+
+        verify(snapshotRepository).findByMissionVersion_IdAndPuzzle_IdAndSource(
+                missionVersionId,
+                puzzleId,
+                "WIKIDATA_SEARCH"
+        );
+
+        verifyNoMoreInteractions(snapshotRepository);
+        verifyNoInteractions(missionVersionRepository, puzzleRepository);
+    }
+
+    @Test
+    void shouldReturnEmptyWhenSnapshotDoesNotExist() {
+
+        ExternalDataSnapshotRepository snapshotRepository =
+                mock(ExternalDataSnapshotRepository.class);
+
+        MissionVersionRepository missionVersionRepository =
+                mock(MissionVersionRepository.class);
+
+        PuzzleRepository puzzleRepository =
+                mock(PuzzleRepository.class);
+
+        ExternalDataSnapshotService service =
+                new ExternalDataSnapshotService(
+                        snapshotRepository,
+                        missionVersionRepository,
+                        puzzleRepository,
+                        new ObjectMapper()
+                );
+
+        UUID missionVersionId = UUID.randomUUID();
+        UUID puzzleId = UUID.randomUUID();
+
+        when(snapshotRepository.findByMissionVersion_IdAndPuzzle_IdAndSource(
+                missionVersionId,
+                puzzleId,
+                "OPEN_LIBRARY_SEARCH"
+        )).thenReturn(Optional.empty());
+
+        Optional<ExternalDataSnapshot> result = service.findExistingSnapshot(
+                missionVersionId,
+                puzzleId,
+                "OPEN_LIBRARY_SEARCH"
+        );
+
+        assertTrue(result.isEmpty());
+
+        verify(snapshotRepository).findByMissionVersion_IdAndPuzzle_IdAndSource(
+                missionVersionId,
+                puzzleId,
+                "OPEN_LIBRARY_SEARCH"
+        );
+
+        verifyNoInteractions(missionVersionRepository, puzzleRepository);
     }
 }

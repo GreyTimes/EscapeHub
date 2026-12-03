@@ -21,6 +21,10 @@ import com.escapehub.escapehub.puzzle.entity.SessionPuzzleProgress;
 import com.escapehub.escapehub.puzzle.repository.PuzzleRepository;
 import com.escapehub.escapehub.puzzle.repository.SessionPuzzleProgressRepository;
 import com.escapehub.escapehub.mission.progression.service.RoomProgressService;
+import com.escapehub.escapehub.puzzle.entity.PuzzleType;
+import com.escapehub.escapehub.puzzle.handler.ExternalDataPuzzleConfiguration;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -46,6 +50,9 @@ class PuzzleServiceTest {
 
     @Mock
     private SessionPuzzleProgressRepository progressRepository;
+
+    @Mock
+    private ExternalPuzzleEvaluationDelegate externalPuzzleEvaluationDelegate;
 
     @Mock
     private MissionSessionRepository sessionRepository;
@@ -91,7 +98,8 @@ class PuzzleServiceTest {
                 missionSessionService,
                 roomProgressService,
                 evidenceRepository,
-                discoveryRepository
+                discoveryRepository,
+                externalPuzzleEvaluationDelegate
         );
 
         session = new MissionSession(missionVersionId, SessionMode.SOLO, null, userId);
@@ -108,6 +116,19 @@ class PuzzleServiceTest {
     private Puzzle puzzle(boolean finalPuzzle) {
         Puzzle puzzle = new Puzzle(nodeId, "capital", "What is the capital of Greece?", "Athens", finalPuzzle);
         puzzle.setId(puzzleId);
+        return puzzle;
+    }
+
+    private Puzzle externalPuzzle() {
+        Puzzle puzzle = puzzle(false);
+
+        puzzle.setType(PuzzleType.EXTERNAL_DATA);
+        puzzle.setExternalSource("WIKIDATA");
+        puzzle.setExternalQuery("Napoleon Bonaparte");
+        puzzle.setExternalExpectedAnswer("Napoleon Bonaparte");
+        puzzle.setExternalAcceptedAnswers(Set.of("Napoleon", "Napoleon I"));
+        puzzle.setExternalCaseInsensitive(true);
+
         return puzzle;
     }
 
@@ -221,6 +242,125 @@ class PuzzleServiceTest {
 
         assertTrue(response.missionCompleted());
         verify(missionSessionService).completeSession(session);
+    }
+
+    @Test
+    void correctExternalAnswerSolvesPuzzleAndSavesProgress() {
+        Puzzle puzzle = externalPuzzle();
+
+        givenPlayerInPuzzleRoom(puzzle);
+
+        when(progressRepository.findBySessionIdAndPuzzleId(sessionId, puzzleId))
+                .thenReturn(Optional.empty());
+
+        when(externalPuzzleEvaluationDelegate.evaluateExternalPuzzle(
+                eq(PuzzleType.EXTERNAL_DATA),
+                eq(missionVersionId),
+                eq(puzzleId),
+                any(ExternalDataPuzzleConfiguration.class),
+                eq("Napoleon")
+        )).thenReturn(true);
+
+        PuzzleAnswerResponse response =
+                service.submitAnswer(sessionId, puzzleId, "Napoleon", userId);
+
+        assertTrue(response.correct());
+        assertTrue(response.solved());
+        assertEquals(1, response.attemptsUsed());
+
+        ArgumentCaptor<SessionPuzzleProgress> captor =
+                ArgumentCaptor.forClass(SessionPuzzleProgress.class);
+
+        verify(progressRepository).save(captor.capture());
+
+        assertTrue(captor.getValue().isSolved());
+        assertEquals(userId, captor.getValue().getSolvedByUserId());
+
+        verify(externalPuzzleEvaluationDelegate).evaluateExternalPuzzle(
+                eq(PuzzleType.EXTERNAL_DATA),
+                eq(missionVersionId),
+                eq(puzzleId),
+                any(ExternalDataPuzzleConfiguration.class),
+                eq("Napoleon")
+        );
+
+        verify(roomProgressService).onPuzzleSolved(sessionId, nodeId);
+        verifyNoInteractions(missionSessionService);
+    }
+
+    @Test
+    void wrongExternalAnswerCountsAsAttemptButDoesNotSolvePuzzle() {
+        Puzzle puzzle = externalPuzzle();
+
+        givenPlayerInPuzzleRoom(puzzle);
+
+        when(progressRepository.findBySessionIdAndPuzzleId(sessionId, puzzleId))
+                .thenReturn(Optional.empty());
+
+        when(externalPuzzleEvaluationDelegate.evaluateExternalPuzzle(
+                eq(PuzzleType.EXTERNAL_DATA),
+                eq(missionVersionId),
+                eq(puzzleId),
+                any(ExternalDataPuzzleConfiguration.class),
+                eq("Julius Caesar")
+        )).thenReturn(false);
+
+        PuzzleAnswerResponse response =
+                service.submitAnswer(sessionId, puzzleId, "Julius Caesar", userId);
+
+        assertFalse(response.correct());
+        assertFalse(response.solved());
+        assertEquals(1, response.attemptsUsed());
+
+        ArgumentCaptor<SessionPuzzleProgress> captor =
+                ArgumentCaptor.forClass(SessionPuzzleProgress.class);
+
+        verify(progressRepository).save(captor.capture());
+
+        assertFalse(captor.getValue().isSolved());
+        assertNull(captor.getValue().getSolvedByUserId());
+
+        verifyNoInteractions(roomProgressService, missionSessionService);
+    }
+
+    @Test
+    void unavailableExternalDataDoesNotConsumeAttemptOrSaveProgress() {
+        Puzzle puzzle = externalPuzzle();
+
+        givenPlayerInPuzzleRoom(puzzle);
+
+        SessionPuzzleProgress progress =
+                new SessionPuzzleProgress(sessionId, puzzleId);
+
+        when(progressRepository.findBySessionIdAndPuzzleId(sessionId, puzzleId))
+                .thenReturn(Optional.of(progress));
+
+        when(externalPuzzleEvaluationDelegate.evaluateExternalPuzzle(
+                eq(PuzzleType.EXTERNAL_DATA),
+                eq(missionVersionId),
+                eq(puzzleId),
+                any(ExternalDataPuzzleConfiguration.class),
+                eq("Napoleon")
+        )).thenThrow(new ResponseStatusException(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "External data is temporarily unavailable"
+        ));
+
+        assertThrows(
+                ResponseStatusException.class,
+                () -> service.submitAnswer(
+                        sessionId,
+                        puzzleId,
+                        "Napoleon",
+                        userId
+                )
+        );
+
+        assertEquals(0, progress.getAttemptsUsed());
+        assertFalse(progress.isSolved());
+
+        verify(progressRepository, never()).save(any());
+        verifyNoInteractions(roomProgressService, missionSessionService);
     }
 
     @Test

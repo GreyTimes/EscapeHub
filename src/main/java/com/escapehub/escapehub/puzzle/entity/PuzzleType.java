@@ -1,4 +1,4 @@
-package com.escapehub.escapehub.mission.puzzle.entity;
+package com.escapehub.escapehub.puzzle.entity;
 
 public enum PuzzleType {
     QUESTION,

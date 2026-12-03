@@ -1,3 +1,4 @@
+
 package com.escapehub.escapehub.integration.snapshot;
 
 import com.escapehub.escapehub.integration.openlibrary.dto.OpenLibraryBookResult;
@@ -10,9 +11,12 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -36,62 +40,90 @@ public class ExternalDataSnapshotService {
         this.objectMapper = objectMapper;
     }
 
-    @Transactional
+    /**
+     * Retrieves an existing snapshot without making external API requests
+     * or creating a new snapshot.
+     */
+    @Transactional(readOnly = true)
+    public Optional<ExternalDataSnapshot> findExistingSnapshot(
+            UUID missionVersionId,
+            UUID puzzleId,
+            String source
+    ) {
+        return snapshotRepository.findByMissionVersion_IdAndPuzzle_IdAndSource(
+                missionVersionId,
+                puzzleId,
+                source
+        );
+    }
+
+    /**
+     * Retrieves an existing snapshot or creates one using the supplied
+     * external data fetcher when no usable snapshot exists.
+     *
+     * Each snapshot is handled in its own transaction so that a failure
+     * for one external source does not affect other snapshots.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public <T> T getOrCreateSnapshot(
             UUID missionVersionId,
             UUID puzzleId,
             String source,
             Supplier<T> dataFetcher,
             TypeReference<T> dataType
-    )
-    {
+    ) {
 
+        ExternalDataSnapshot unusableSnapshot = null;
 
-        // 1. Check for an existing snapshot
-        var existingSnapshot = snapshotRepository
-                .findByMissionVersion_IdAndPuzzle_IdAndSource(
+        var existingSnapshot =
+                snapshotRepository.findByMissionVersion_IdAndPuzzle_IdAndSource(
                         missionVersionId,
                         puzzleId,
                         source
                 );
 
         if (existingSnapshot.isPresent()) {
-            // 2. Return the stored data without calling the API
+
+            ExternalDataSnapshot existing = existingSnapshot.get();
+
             try {
-                return objectMapper.readValue(
-                        existingSnapshot.get().getNormalizedData(),
+                T existingData = objectMapper.readValue(
+                        existing.getNormalizedData(),
                         dataType
                 );
-            } catch (JacksonException e) {
-                throw new IllegalStateException(
-                        "Failed to deserialize stored external data snapshot",
-                        e
-                );
+
+                if (hasUsableData(existingData)) {
+                    return existingData;
+                }
+
+                unusableSnapshot = existing;
+
+            } catch (JacksonException exception) {
+                // A corrupted snapshot can be replaced after a successful fetch.
+                unusableSnapshot = existing;
             }
         }
 
-        // 3. Fetch data if no snapshot exists
+        // Fetch new data only when no usable snapshot exists.
         T data = dataFetcher.get();
 
-        if (data == null) {
+        if (!hasUsableData(data)) {
             throw new IllegalStateException(
-                    "External API returned null data"
+                    "External API returned no usable data for source: " + source
             );
         }
 
-        // 4. Convert the normalized data to JSON
         String normalizedData;
 
         try {
             normalizedData = objectMapper.writeValueAsString(data);
-        } catch (JacksonException e) {
+        } catch (JacksonException exception) {
             throw new IllegalStateException(
                     "Failed to serialize external data",
-                    e
+                    exception
             );
         }
 
-        // 5. Save the snapshot
         MissionVersion missionVersion = missionVersionRepository
                 .findById(missionVersionId)
                 .orElseThrow(() -> new IllegalArgumentException(
@@ -104,6 +136,12 @@ public class ExternalDataSnapshotService {
                         "Puzzle not found: " + puzzleId
                 ));
 
+        // Replace an unusable snapshot only after the new data is available.
+        if (unusableSnapshot != null) {
+            snapshotRepository.delete(unusableSnapshot);
+            snapshotRepository.flush();
+        }
+
         ExternalDataSnapshot snapshot = new ExternalDataSnapshot(
                 missionVersion,
                 puzzle,
@@ -113,11 +151,26 @@ public class ExternalDataSnapshotService {
 
         snapshotRepository.save(snapshot);
 
-        // 6. Return the freshly fetched data
         return data;
-
-
     }
+
+    /**
+     * Checks whether a snapshot contains usable data.
+     */
+    private boolean hasUsableData(Object data) {
+
+        if (data == null) {
+            return false;
+        }
+
+        return !(data instanceof Collection<?> collection
+                && collection.isEmpty());
+    }
+
+    /**
+     * Retrieves or creates a Wikidata search snapshot.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public List<WikidataSearchResult> getWikidataSearchSnapshot(
             UUID missionVersionId,
             UUID puzzleId,
@@ -131,6 +184,11 @@ public class ExternalDataSnapshotService {
                 new TypeReference<List<WikidataSearchResult>>() {}
         );
     }
+
+    /**
+     * Retrieves or creates an Open Library search snapshot.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public List<OpenLibraryBookResult> getOpenLibrarySearchSnapshot(
             UUID missionVersionId,
             UUID puzzleId,

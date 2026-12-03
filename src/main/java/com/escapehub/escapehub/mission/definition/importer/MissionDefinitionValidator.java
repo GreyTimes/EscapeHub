@@ -2,6 +2,8 @@ package com.escapehub.escapehub.mission.definition.importer;
 
 import com.escapehub.escapehub.mission.definition.entity.UnlockConditionType;
 import com.escapehub.escapehub.mission.definition.entity.UnlockOperator;
+import com.escapehub.escapehub.puzzle.entity.PuzzleType;
+import com.escapehub.escapehub.puzzle.handler.ExternalDataPuzzleConfiguration;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -18,7 +20,9 @@ public class MissionDefinitionValidator {
         List<String> errors = new ArrayList<>();
 
         if (document == null) {
-            throw new IllegalArgumentException("Mission JSON must contain a JSON object.");
+            throw new IllegalArgumentException(
+                    "Mission JSON must contain a JSON object."
+            );
         }
 
         if (document.schemaVersion() == null || document.schemaVersion() != 1) {
@@ -59,7 +63,9 @@ public class MissionDefinitionValidator {
             requireText(node.key(), path + ".key", errors);
             requireText(node.title(), path + ".title", errors);
 
-            if (node.key() != null && !node.key().isBlank() && !nodeKeys.add(node.key())) {
+            if (node.key() != null
+                    && !node.key().isBlank()
+                    && !nodeKeys.add(node.key())) {
                 errors.add("Duplicate node key: " + node.key() + ".");
             }
 
@@ -71,12 +77,16 @@ public class MissionDefinitionValidator {
                     || node.position().x() == null
                     || node.position().y() == null) {
 
-                errors.add(path + ".position must contain numeric x and y coordinates.");
+                errors.add(
+                        path + ".position must contain numeric x and y coordinates."
+                );
 
             } else if (node.position().x() < 0 || node.position().x() > 100
                     || node.position().y() < 0 || node.position().y() > 100) {
 
-                errors.add(path + ".position coordinates must be between 0 and 100.");
+                errors.add(
+                        path + ".position coordinates must be between 0 and 100."
+                );
             }
         }
 
@@ -109,8 +119,12 @@ public class MissionDefinitionValidator {
                     errors
             );
 
-            if (connection.from() != null && connection.from().equals(connection.to())) {
-                errors.add("A node cannot connect to itself: " + connection.from() + ".");
+            if (connection.from() != null
+                    && connection.from().equals(connection.to())) {
+                errors.add(
+                        "A node cannot connect to itself: "
+                                + connection.from() + "."
+                );
             }
 
             String connectionKey = connection.from() + "->" + connection.to();
@@ -154,7 +168,8 @@ public class MissionDefinitionValidator {
 
         if (!errors.isEmpty()) {
             throw new IllegalArgumentException(
-                    "Invalid mission definition:\n - " + String.join("\n - ", errors)
+                    "Invalid mission definition:\n - "
+                            + String.join("\n - ", errors)
             );
         }
     }
@@ -176,14 +191,99 @@ public class MissionDefinitionValidator {
             }
 
             requireText(puzzle.key(), path + ".key", errors);
-            requireNodeReference(puzzle.node(), path + ".node", nodeKeys, errors);
+            requireNodeReference(
+                    puzzle.node(),
+                    path + ".node",
+                    nodeKeys,
+                    errors
+            );
+
+            // Every puzzle needs display text, regardless of its type.
             requireText(puzzle.question(), path + ".question", errors);
-            requireText(puzzle.correctAnswer(), path + ".correctAnswer", errors);
+
+            PuzzleType type = puzzle.type();
+
+            if (type == null) {
+                errors.add(path + ".type is required.");
+                continue;
+            }
+
+            switch (type) {
+                case QUESTION -> {
+                    requireText(
+                            puzzle.correctAnswer(),
+                            path + ".correctAnswer",
+                            errors
+                    );
+
+                    if (puzzle.externalConfig() != null) {
+                        errors.add(
+                                path + ".externalConfig must not be provided "
+                                        + "for a QUESTION puzzle."
+                        );
+                    }
+                }
+
+                case EXTERNAL_DATA -> validateExternalConfiguration(
+                        puzzle.externalConfig(),
+                        path + ".externalConfig",
+                        errors
+                );
+            }
 
             addUniqueKey(puzzle.key(), "puzzle", keys, errors);
         }
 
         return keys;
+    }
+
+    private void validateExternalConfiguration(
+            ExternalDataPuzzleConfiguration config,
+            String path,
+            List<String> errors
+    ) {
+        if (config == null) {
+            errors.add(path + " is required for an EXTERNAL_DATA puzzle.");
+            return;
+        }
+
+        if (config.source() == null) {
+            errors.add(
+                    path + ".source must be WIKIDATA or OPEN_LIBRARY."
+            );
+        }
+
+        requireText(config.query(), path + ".query", errors);
+
+        boolean hasExpectedAnswer = config.expectedAnswer() != null
+                && !config.expectedAnswer().isBlank();
+
+        List<String> acceptedAnswers = safe(config.acceptedAnswers());
+        int validAcceptedAnswers = 0;
+
+        for (int i = 0; i < acceptedAnswers.size(); i++) {
+            String answer = acceptedAnswers.get(i);
+
+            if (answer == null || answer.isBlank()) {
+                errors.add(
+                        path + ".acceptedAnswers[" + i + "] must not be blank."
+                );
+            } else {
+                validAcceptedAnswers++;
+            }
+        }
+
+        if (config.expectedAnswer() != null
+                && config.expectedAnswer().isBlank()) {
+            errors.add(path + ".expectedAnswer must not be blank when provided.");
+        }
+
+        if (!hasExpectedAnswer && validAcceptedAnswers == 0) {
+            errors.add(
+                    path + " must provide expectedAnswer "
+                            + "or at least one non-blank acceptedAnswers entry."
+            );
+        }
     }
 
     private void validatePuzzleRequiredEvidence(
@@ -207,7 +307,13 @@ public class MissionDefinitionValidator {
                 requireText(reference, path, errors);
 
                 if (reference != null && !reference.isBlank()) {
-                    requireTypedReference(reference, "evidence", evidenceKeys, path, errors);
+                    requireTypedReference(
+                            reference,
+                            "evidence",
+                            evidenceKeys,
+                            path,
+                            errors
+                    );
                 }
             }
         }
@@ -291,13 +397,19 @@ public class MissionDefinitionValidator {
             List<UnlockConditionData> conditions = safe(rule.conditions());
 
             if (conditions.isEmpty()) {
-                errors.add(rulePath + ".conditions must contain at least one condition.");
+                errors.add(
+                        rulePath + ".conditions must contain at least one condition."
+                );
             }
 
-            for (int conditionIndex = 0; conditionIndex < conditions.size(); conditionIndex++) {
+            for (int conditionIndex = 0;
+                 conditionIndex < conditions.size();
+                 conditionIndex++) {
+
                 UnlockConditionData condition = conditions.get(conditionIndex);
 
-                String conditionPath = rulePath + ".conditions[" + conditionIndex + "]";
+                String conditionPath =
+                        rulePath + ".conditions[" + conditionIndex + "]";
 
                 if (condition == null) {
                     errors.add(conditionPath + " must not be null.");
@@ -395,7 +507,9 @@ public class MissionDefinitionValidator {
             List<String> errors
     ) {
         if (!validKeys.contains(value)) {
-            errors.add(path + " references an unknown " + type + ": " + value + ".");
+            errors.add(
+                    path + " references an unknown " + type + ": " + value + "."
+            );
         }
     }
 
@@ -437,10 +551,3 @@ public class MissionDefinitionValidator {
         return values == null ? List.of() : values;
     }
 }
-
-validatorExtension.validatePuzzleDefinition(
-        puzzleDef.getType(),
-        puzzleDef.getQuestion(),
-        puzzleDef.getExternalConfig(),
-errors
-);

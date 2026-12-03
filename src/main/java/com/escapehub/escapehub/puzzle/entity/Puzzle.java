@@ -1,6 +1,7 @@
 package com.escapehub.escapehub.puzzle.entity;
 
 import jakarta.persistence.*;
+
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -9,10 +10,14 @@ import java.util.UUID;
 @Table(
         name = "puzzles",
         uniqueConstraints = {
-                @UniqueConstraint(name = "uk_puzzle_node_key", columnNames = {"node_id", "puzzle_key"})
+                @UniqueConstraint(
+                        name = "uk_puzzle_node_key",
+                        columnNames = {"node_id", "puzzle_key"}
+                )
         }
 )
 public class Puzzle {
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     @Column(name = "id", updatable = false, nullable = false)
@@ -33,6 +38,45 @@ public class Puzzle {
     @Column(name = "final_puzzle", nullable = false)
     private boolean finalPuzzle;
 
+    @Enumerated(EnumType.STRING)
+    @Column(
+            name = "type",
+            nullable = false,
+            length = 30,
+            columnDefinition = "varchar(30) default 'QUESTION' not null"
+    )
+    private PuzzleType type = PuzzleType.QUESTION;
+
+    /*
+     * External puzzle configuration.
+     *
+     * These fields remain empty for ordinary QUESTION puzzles.
+     */
+
+    @Column(name = "external_source", length = 32)
+    private String externalSource;
+
+    @Column(name = "external_query", columnDefinition = "TEXT")
+    private String externalQuery;
+
+    @Column(name = "external_expected_answer", columnDefinition = "TEXT")
+    private String externalExpectedAnswer;
+
+    @ElementCollection
+    @CollectionTable(
+            name = "puzzle_external_accepted_answers",
+            joinColumns = @JoinColumn(name = "puzzle_id")
+    )
+    @Column(name = "accepted_answer", nullable = false, columnDefinition = "TEXT")
+    private Set<String> externalAcceptedAnswers = new LinkedHashSet<>();
+
+    @Column(
+            name = "external_case_insensitive",
+            nullable = false,
+            columnDefinition = "boolean default false not null"
+    )
+    private boolean externalCaseInsensitive;
+
     @ElementCollection
     @CollectionTable(
             name = "puzzle_required_evidence",
@@ -44,7 +88,13 @@ public class Puzzle {
     public Puzzle() {
     }
 
-    public Puzzle(UUID nodeId, String puzzleKey, String question, String correctAnswer, boolean finalPuzzle) {
+    public Puzzle(
+            UUID nodeId,
+            String puzzleKey,
+            String question,
+            String correctAnswer,
+            boolean finalPuzzle
+    ) {
         this(nodeId, puzzleKey, question, correctAnswer, finalPuzzle, Set.of());
     }
 
@@ -61,6 +111,7 @@ public class Puzzle {
         this.question = question;
         this.correctAnswer = correctAnswer;
         this.finalPuzzle = finalPuzzle;
+        this.type = PuzzleType.QUESTION;
         setRequiredEvidenceKeys(requiredEvidenceKeys);
     }
 
@@ -120,5 +171,55 @@ public class Puzzle {
 
     public void setFinalPuzzle(boolean finalPuzzle) {
         this.finalPuzzle = finalPuzzle;
+    }
+
+    public PuzzleType getType() {
+        return type;
+    }
+
+    public void setType(PuzzleType type) {
+        this.type = type == null ? PuzzleType.QUESTION : type;
+    }
+
+    public String getExternalSource() {
+        return externalSource;
+    }
+
+    public void setExternalSource(String externalSource) {
+        this.externalSource = externalSource;
+    }
+
+    public String getExternalQuery() {
+        return externalQuery;
+    }
+
+    public void setExternalQuery(String externalQuery) {
+        this.externalQuery = externalQuery;
+    }
+
+    public String getExternalExpectedAnswer() {
+        return externalExpectedAnswer;
+    }
+
+    public void setExternalExpectedAnswer(String externalExpectedAnswer) {
+        this.externalExpectedAnswer = externalExpectedAnswer;
+    }
+
+    public Set<String> getExternalAcceptedAnswers() {
+        return externalAcceptedAnswers;
+    }
+
+    public void setExternalAcceptedAnswers(Set<String> externalAcceptedAnswers) {
+        this.externalAcceptedAnswers = externalAcceptedAnswers == null
+                ? new LinkedHashSet<>()
+                : new LinkedHashSet<>(externalAcceptedAnswers);
+    }
+
+    public boolean isExternalCaseInsensitive() {
+        return externalCaseInsensitive;
+    }
+
+    public void setExternalCaseInsensitive(boolean externalCaseInsensitive) {
+        this.externalCaseInsensitive = externalCaseInsensitive;
     }
 }

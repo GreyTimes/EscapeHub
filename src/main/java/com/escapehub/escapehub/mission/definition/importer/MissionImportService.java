@@ -1,7 +1,9 @@
+
 package com.escapehub.escapehub.mission.definition.importer;
 
 import com.escapehub.escapehub.evidence.entity.Evidence;
 import com.escapehub.escapehub.evidence.repository.EvidenceRepository;
+import com.escapehub.escapehub.integration.snapshot.MissionVersionSnapshotPreparationRequestedEvent;
 import com.escapehub.escapehub.inventory.entity.InventoryItem;
 import com.escapehub.escapehub.inventory.repository.InventoryItemRepository;
 import com.escapehub.escapehub.mission.definition.entity.Mission;
@@ -19,7 +21,10 @@ import com.escapehub.escapehub.mission.map.entity.NodeConnection;
 import com.escapehub.escapehub.mission.map.repository.MissionNodeRepository;
 import com.escapehub.escapehub.mission.map.repository.NodeConnectionRepository;
 import com.escapehub.escapehub.puzzle.entity.Puzzle;
+import com.escapehub.escapehub.puzzle.entity.PuzzleType;
+import com.escapehub.escapehub.puzzle.handler.ExternalDataPuzzleConfiguration;
 import com.escapehub.escapehub.puzzle.repository.PuzzleRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,6 +47,7 @@ public class MissionImportService {
     private final NodeUnlockRuleRepository nodeUnlockRuleRepository;
     private final NodeUnlockConditionRepository nodeUnlockConditionRepository;
     private final MissionDefinitionValidator validator;
+    private final ApplicationEventPublisher eventPublisher;
 
     public MissionImportService(
             MissionRepository missionRepository,
@@ -53,7 +59,8 @@ public class MissionImportService {
             InventoryItemRepository inventoryItemRepository,
             NodeUnlockRuleRepository nodeUnlockRuleRepository,
             NodeUnlockConditionRepository nodeUnlockConditionRepository,
-            MissionDefinitionValidator validator
+            MissionDefinitionValidator validator,
+            ApplicationEventPublisher eventPublisher
     ) {
         this.missionRepository = missionRepository;
         this.missionVersionRepository = missionVersionRepository;
@@ -65,6 +72,7 @@ public class MissionImportService {
         this.nodeUnlockRuleRepository = nodeUnlockRuleRepository;
         this.nodeUnlockConditionRepository = nodeUnlockConditionRepository;
         this.validator = validator;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -75,34 +83,44 @@ public class MissionImportService {
         validator.validate(definition);
 
         if (sourceJson == null || sourceJson.isBlank()) {
-            throw new IllegalArgumentException("Original mission JSON is required.");
+            throw new IllegalArgumentException(
+                    "Original mission JSON is required."
+            );
         }
 
-        Mission mission = missionRepository.findByMissionKey(definition.mission().key())
-                .orElseGet(() -> {
-                    Mission created = new Mission();
-                    created.setMissionKey(definition.mission().key());
-                    created.setTitle(definition.mission().title());
-                    created.setDescription(definition.mission().description());
-                    return missionRepository.saveAndFlush(created);
-                });
+        Mission mission = missionRepository.findByMissionKey(
+                definition.mission().key()
+        ).orElseGet(() -> {
+            Mission created = new Mission();
+            created.setMissionKey(definition.mission().key());
+            created.setTitle(definition.mission().title());
+            created.setDescription(definition.mission().description());
 
-        // Mission versions are immutable. Re-importing identical JSON is a no-op;
-        // changing existing version content requires a new version number.
-        var existingVersion = missionVersionRepository.findByMissionIdAndVersionNumber(
-                mission.getId(),
-                definition.mission().versionNumber()
-        );
+            return missionRepository.saveAndFlush(created);
+        });
+
+        // Mission versions are immutable. Re-importing identical JSON is a no-op
+        // for mission content, but it retries external snapshot preparation.
+        // Changing existing version content requires a new version number.
+        var existingVersion =
+                missionVersionRepository.findByMissionIdAndVersionNumber(
+                        mission.getId(),
+                        definition.mission().versionNumber()
+                );
 
         if (existingVersion.isPresent()) {
             MissionVersion existing = existingVersion.get();
 
             if (!existing.getContentJson().equals(sourceJson)) {
                 throw new IllegalStateException(
-                        "Mission version " + definition.mission().versionNumber()
-                                + " already exists with different content. Create a new version instead."
+                        "Mission version "
+                                + definition.mission().versionNumber()
+                                + " already exists with different content. "
+                                + "Create a new version instead."
                 );
             }
+
+            requestSnapshotPreparation(existing);
 
             return existing;
         }
@@ -112,11 +130,14 @@ public class MissionImportService {
         version.setVersionNumber(definition.mission().versionNumber());
         version.setSchemaVersion(definition.schemaVersion());
         version.setContentJson(sourceJson);
+
         version = missionVersionRepository.saveAndFlush(version);
 
         Map<String, MissionNode> nodesByKey = new HashMap<>();
 
-        for (MissionDefinitionDocument.NodeData nodeData : definition.nodes()) {
+        for (MissionDefinitionDocument.NodeData nodeData
+                : definition.nodes()) {
+
             MissionNode node = new MissionNode();
 
             node.setMissionVersionId(version.getId());
@@ -125,7 +146,9 @@ public class MissionImportService {
             node.setDescription(nodeData.description());
             node.setMapX(nodeData.position().x());
             node.setMapY(nodeData.position().y());
-            node.setStartingNode(Boolean.TRUE.equals(nodeData.startNode()));
+            node.setStartingNode(
+                    Boolean.TRUE.equals(nodeData.startNode())
+            );
 
             node = nodeRepository.save(node);
             nodesByKey.put(nodeData.key(), node);
@@ -147,19 +170,33 @@ public class MissionImportService {
             connectionRepository.save(connection);
         }
 
+        // Import both QUESTION and EXTERNAL_DATA puzzles.
         for (MissionDefinitionDocument.PuzzleData puzzleData
                 : safe(definition.puzzles())) {
 
             MissionNode node = nodesByKey.get(puzzleData.node());
 
-            puzzleRepository.save(new Puzzle(
+            Puzzle puzzle = new Puzzle(
                     node.getId(),
                     puzzleData.key(),
                     puzzleData.question(),
-                    puzzleData.correctAnswer(),
+                    resolveStoredCorrectAnswer(puzzleData),
                     Boolean.TRUE.equals(puzzleData.finalPuzzle()),
-                    new LinkedHashSet<>(safe(puzzleData.requiredEvidence()))
-            ));
+                    new LinkedHashSet<>(
+                            safe(puzzleData.requiredEvidence())
+                    )
+            );
+
+            puzzle.setType(puzzleData.type());
+
+            if (puzzleData.type() == PuzzleType.EXTERNAL_DATA) {
+                persistExternalConfiguration(
+                        puzzle,
+                        puzzleData.externalConfig()
+                );
+            }
+
+            puzzleRepository.save(puzzle);
         }
 
         for (MissionDefinitionDocument.EvidenceData evidenceData
@@ -180,7 +217,9 @@ public class MissionImportService {
 
             InventoryItem item = new InventoryItem();
 
-            item.setNodeId(nodesByKey.get(itemData.node()).getId());
+            item.setNodeId(
+                    nodesByKey.get(itemData.node()).getId()
+            );
             item.setItemKey(itemData.key());
             item.setTitle(itemData.title());
             item.setDescription(itemData.description());
@@ -198,7 +237,9 @@ public class MissionImportService {
             rule.setTargetNodeId(
                     nodesByKey.get(ruleData.targetNode()).getId()
             );
-            rule.setOperator(UnlockOperator.valueOf(ruleData.operator()));
+            rule.setOperator(
+                    UnlockOperator.valueOf(ruleData.operator())
+            );
 
             rule = nodeUnlockRuleRepository.saveAndFlush(rule);
 
@@ -221,18 +262,67 @@ public class MissionImportService {
             nodeUnlockConditionRepository.saveAll(conditions);
         }
 
+        requestSnapshotPreparation(version);
+
         return version;
+    }
+
+    /**
+     * Requests external snapshot preparation after the import transaction commits.
+     */
+    private void requestSnapshotPreparation(MissionVersion version) {
+        eventPublisher.publishEvent(
+                new MissionVersionSnapshotPreparationRequestedEvent(
+                        version.getId()
+                )
+        );
+    }
+
+    /**
+     * The Puzzle entity currently requires a non-null correctAnswer column.
+     *
+     * QUESTION puzzles use their normal correctAnswer.
+     * EXTERNAL_DATA puzzles use expectedAnswer, or the first accepted answer,
+     * as a compatibility value. External evaluation uses the full configuration.
+     */
+    private String resolveStoredCorrectAnswer(
+            MissionDefinitionDocument.PuzzleData puzzleData
+    ) {
+        if (puzzleData.type() == PuzzleType.QUESTION) {
+            return puzzleData.correctAnswer();
+        }
+
+        ExternalDataPuzzleConfiguration config =
+                puzzleData.externalConfig();
+
+        if (config.expectedAnswer() != null
+                && !config.expectedAnswer().isBlank()) {
+            return config.expectedAnswer();
+        }
+
+        return safe(config.acceptedAnswers()).stream()
+                .filter(answer -> answer != null && !answer.isBlank())
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException(
+                        "External puzzle must have an expected or accepted answer: "
+                                + puzzleData.key()
+                ));
+    }
+
+    private void persistExternalConfiguration(
+            Puzzle puzzle,
+            ExternalDataPuzzleConfiguration config
+    ) {
+        puzzle.setExternalSource(config.source().name());
+        puzzle.setExternalQuery(config.query());
+        puzzle.setExternalExpectedAnswer(config.expectedAnswer());
+        puzzle.setExternalAcceptedAnswers(
+                new LinkedHashSet<>(safe(config.acceptedAnswers()))
+        );
+        puzzle.setExternalCaseInsensitive(config.caseInsensitive());
     }
 
     private <T> List<T> safe(List<T> values) {
         return values == null ? List.of() : values;
     }
-}
-
-if (puzzleDef.getType() == PuzzleType.EXTERNAL_DATA) {
-ExternalDataPuzzleConfiguration config =
-        importExtension.prepareExternalConfiguration(puzzleDef.getExternalConfig());
-
-    puzzle.setType(PuzzleType.EXTERNAL_DATA);
-    puzzle.setExternalConfiguration(config);
 }
