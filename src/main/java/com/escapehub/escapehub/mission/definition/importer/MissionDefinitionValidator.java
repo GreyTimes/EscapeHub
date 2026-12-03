@@ -437,3 +437,10 @@ public class MissionDefinitionValidator {
         return values == null ? List.of() : values;
     }
 }
+
+validatorExtension.validatePuzzleDefinition(
+        puzzleDef.getType(),
+        puzzleDef.getQuestion(),
+        puzzleDef.getExternalConfig(),
+errors
+);
