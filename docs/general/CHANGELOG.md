@@ -12,6 +12,7 @@ The project follows Semantic Versioning.
 - Basic question-and-answer puzzle: answers are checked in the backend, progress is stored per session and the final puzzle completes the mission (#37, backend).
 - Mission completion & results: the final puzzle requires the evidence listed in the mission JSON, the mission is completed once, and players see a results screen (#58).
 - Inventory UI & team map positions: 5-slot personal inventory bar, collectable room items and markers for every active player on the map (#50).
+- Non-linear mission acceptance tests: two exploration orders, order-independent unlocks, shared team progress, stored progress, locked-room protection and failed external data, with mocked Wikidata / Open Library clients (`./gradlew acceptanceTest`) (#55).
 
 ### Changed
 
