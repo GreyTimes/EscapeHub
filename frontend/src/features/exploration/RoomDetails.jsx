@@ -22,6 +22,7 @@ function RoomDetails({
                          moving,
                          onMove,
                          onProgressChanged,
+                         puzzleState,
                          playersHere = [],
                          inventoryFull = false,
                          onInventoryChanged
@@ -135,9 +136,7 @@ function RoomDetails({
 
                         <div className="room-details__section">
                             <RoomPuzzles
-                                sessionId={sessionId}
-                                roomId={room.id}
-                                onProgressChanged={onProgressChanged}
+                                puzzleState={puzzleState}
                             />
                         </div>
 
