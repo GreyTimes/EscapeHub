@@ -131,7 +131,7 @@ function RoomPuzzles({ sessionId, roomId, onProgressChanged }) {
     }
 
     return (
-        <div style={{ marginTop: '16px' }}>
+        <div className="room-section room-puzzles">
             <h4>Room Puzzles</h4>
 
             {puzzles.map((puzzle) => {

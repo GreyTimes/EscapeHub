@@ -1,0 +1,1572 @@
+:root {
+    --game-bg: #202d3e;
+    --game-panel: #29394e;
+    --game-panel-raised: #32445b;
+    --game-panel-soft: #253448;
+
+    --game-border: #41536a;
+
+    --game-text: #e5eaf1;
+    --game-muted: #9eafc3;
+    --game-subtle: #71849c;
+
+    --game-blue: #4b8fe5;
+    --game-blue-soft: #294d77;
+
+    --game-green: #42ad86;
+    --game-green-soft: #214b40;
+
+    --game-amber: #d3a34e;
+    --game-amber-soft: #51432d;
+
+    --game-red: #d46d70;
+    --game-red-soft: #4d3037;
+
+    --game-radius: 12px;
+}
+
+/* --------------------------------------------------
+   MAIN GAME LAYOUT
+-------------------------------------------------- */
+
+.active-session,
+.active-session * {
+    box-sizing: border-box;
+}
+
+.active-session {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+
+    display: grid;
+    grid-template-rows: 66px 122px minmax(0, 1fr) 98px;
+    gap: 12px;
+
+    padding: 14px 18px;
+
+    overflow: hidden;
+
+    background:
+            radial-gradient(
+                    ellipse at top left,
+                    #2c4058 0%,
+                    transparent 48%
+            ),
+            var(--game-bg);
+
+    color: var(--game-text);
+    font-family: Inter, "Segoe UI", Arial, sans-serif;
+}
+
+/* --------------------------------------------------
+   SCENARIO HEADER
+-------------------------------------------------- */
+
+.active-session__header {
+    min-width: 0;
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+
+    padding: 0 4px;
+}
+
+.active-session__identity {
+    min-width: 0;
+}
+
+.active-session__eyebrow,
+.panel-heading__eyebrow {
+    display: block;
+
+    color: var(--game-muted);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.3px;
+}
+
+.active-session__identity h1 {
+    margin: 3px 0 2px;
+
+    color: var(--game-text);
+    font-size: 21px;
+    line-height: 1.2;
+}
+
+.active-session__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+
+    color: var(--game-muted);
+    font-size: 11px;
+}
+
+.active-session__controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.session-status {
+    padding: 6px 10px;
+
+    border-radius: 20px;
+
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+}
+
+.session-status--active {
+    color: #a7e4c9;
+    background: var(--game-green-soft);
+    border: 1px solid #347a62;
+}
+
+.session-status--inactive {
+    color: var(--game-muted);
+    background: var(--game-panel);
+    border: 1px solid var(--game-border);
+}
+
+/* --------------------------------------------------
+   BUTTONS AND COMMON STATES
+-------------------------------------------------- */
+
+.active-session button {
+    font-family: inherit;
+    transition:
+            background-color 140ms ease,
+            border-color 140ms ease,
+            transform 140ms ease;
+}
+
+.active-session button:focus-visible,
+.active-session input:focus-visible {
+    outline: 2px solid var(--game-blue);
+    outline-offset: 3px;
+}
+
+.active-session button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+}
+
+/* Consistent styling for buttons without a specific variant */
+.active-session button:not(.map-room):not(.button) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    min-height: 29px;
+    padding: 7px 11px;
+
+    border: 1px solid var(--game-border);
+    border-radius: 8px;
+
+    background: var(--game-panel-raised);
+    color: var(--game-text);
+
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+
+    cursor: pointer;
+}
+
+.active-session button:not(.map-room):not(.button):hover:not(:disabled) {
+    background: #40546d;
+    border-color: #60758d;
+}
+
+.active-session button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+}
+
+.button {
+    padding: 8px 12px;
+
+    border: 1px solid transparent;
+    border-radius: 8px;
+
+    color: var(--game-text);
+    font-size: 11px;
+    font-weight: 600;
+
+    cursor: pointer;
+}
+
+.button--primary {
+    background: var(--game-blue);
+    color: #ffffff;
+}
+
+.button--primary:hover:not(:disabled) {
+    background: #5b9df0;
+}
+
+.button--secondary {
+    background: var(--game-panel-raised);
+    border-color: var(--game-border);
+}
+
+.button--secondary:hover:not(:disabled) {
+    background: #40546d;
+}
+
+.button--danger {
+    background: var(--game-red-soft);
+    border-color: #825057;
+    color: #f0b5b7;
+}
+
+.button--danger:hover:not(:disabled) {
+    background: #654047;
+}
+
+/* --------------------------------------------------
+   EVIDENCE JOURNAL
+-------------------------------------------------- */
+
+.evidence-journal {
+    min-width: 0;
+    min-height: 0;
+
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 8px;
+
+    padding: 10px 12px;
+
+    overflow: hidden;
+
+    background: var(--game-panel);
+    border: 1px solid var(--game-border);
+    border-radius: var(--game-radius);
+}
+
+.evidence-journal__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.evidence-journal__header h3 {
+    margin: 0;
+
+    color: var(--game-text);
+    font-size: 13px;
+}
+
+.evidence-journal__list {
+    min-width: 0;
+    min-height: 0;
+
+    display: flex;
+    align-items: stretch;
+    gap: 9px;
+
+    overflow-x: auto;
+    overflow-y: hidden;
+
+    padding-bottom: 2px;
+}
+
+.evidence-journal > p {
+    margin: 2px 0;
+
+    color: var(--game-muted);
+    font-size: 11px;
+}
+
+.evidence-entry {
+    flex: 0 0 230px;
+    min-width: 0;
+
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+
+    padding: 8px 10px;
+
+    overflow: hidden;
+
+    background: var(--game-panel-soft);
+    border: 1px solid var(--game-border);
+    border-left: 3px solid var(--game-amber);
+    border-radius: 8px;
+}
+
+.evidence-entry__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.evidence-entry__header strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    color: var(--game-text);
+    font-size: 11px;
+}
+
+.evidence-entry__header span,
+.evidence-entry small {
+    color: var(--game-muted);
+    font-size: 9px;
+}
+
+.evidence-entry p {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+
+    margin: 0;
+    overflow: hidden;
+
+    color: #c1ccda;
+    font-size: 10px;
+    line-height: 1.4;
+}
+
+.evidence-entry small {
+    color: var(--game-muted);
+    font-size: 9px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* --------------------------------------------------
+   MAP AND CURRENT ROOM: TWO-COLUMN AREA
+-------------------------------------------------- */
+
+.investigation-map {
+    min-width: 0;
+    min-height: 0;
+
+    display: grid;
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+    gap: 12px;
+
+    overflow: hidden;
+}
+
+.investigation-map__map-panel,
+.investigation-map__room-panel {
+    min-width: 0;
+    min-height: 0;
+
+    overflow: hidden;
+
+    background: var(--game-panel);
+    border: 1px solid var(--game-border);
+    border-radius: var(--game-radius);
+}
+
+.investigation-map__map-panel {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 10px;
+
+    padding: 12px;
+}
+
+.panel-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.panel-heading h2 {
+    margin: 3px 0 0;
+
+    color: var(--game-text);
+    font-size: 15px;
+}
+
+/* --------------------------------------------------
+   MAP CANVAS
+-------------------------------------------------- */
+
+.investigation-map__canvas {
+    position: relative;
+
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+
+    overflow: hidden;
+
+    border: 1px solid #3c5069;
+    border-radius: 10px;
+
+    background-color: #1d2b3c;
+
+    background-image:
+            radial-gradient(
+                    circle,
+                    rgba(142, 165, 193, 0.14) 1px,
+                    transparent 1px
+            );
+
+    background-size: 22px 22px;
+}
+
+.investigation-map__connections {
+    position: absolute;
+    inset: 0;
+
+    width: 100%;
+    height: 100%;
+
+    pointer-events: none;
+}
+
+.map-connection {
+    stroke: #667991;
+    stroke-width: 3;
+    stroke-linecap: round;
+    opacity: 0.65;
+}
+
+.map-connection--reachable {
+    stroke: var(--game-amber);
+    stroke-width: 4;
+    opacity: 0.9;
+}
+
+.investigation-map__player-markers {
+    position: absolute;
+    z-index: 5;
+
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 3px;
+
+    max-width: 150px;
+
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+
+/* --------------------------------------------------
+   MAP ROOM MARKERS
+-------------------------------------------------- */
+
+.map-room {
+    position: absolute;
+    z-index: 3;
+
+    min-width: 112px;
+    max-width: 145px;
+
+    padding: 8px 10px;
+
+    transform: translate(-50%, -50%);
+
+    border: 1px solid #5b6d82;
+    border-radius: 9px;
+
+    background: #35465b;
+    color: var(--game-text);
+
+    text-align: center;
+    cursor: pointer;
+
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.map-room strong {
+    display: block;
+
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+    font-size: 11px;
+}
+
+.map-room__status {
+    display: block;
+    margin-top: 4px;
+
+    color: var(--game-muted);
+    font-size: 9px;
+}
+
+.map-room--current {
+    background: #294d77;
+    border: 2px solid var(--game-blue);
+}
+
+.map-room--current .map-room__status {
+    color: #c6ddfa;
+}
+
+.map-room--completed {
+    background: var(--game-green-soft);
+    border-color: #398b6d;
+}
+
+.map-room--completed .map-room__status {
+    color: #a4e0c3;
+}
+
+.map-room--locked {
+    background: #283545;
+    border-color: #536176;
+    color: #9ba8b8;
+    opacity: 0.82;
+}
+
+.map-room--reachable:not(.map-room--current) {
+    border-color: var(--game-amber);
+}
+
+.map-room--selected {
+    outline: 2px solid #e4edf8;
+    outline-offset: 2px;
+}
+
+.map-room:hover:not(:disabled) {
+    filter: brightness(1.13);
+}
+
+/* --------------------------------------------------
+   PLAYER MARKERS
+-------------------------------------------------- */
+
+.map-player-marker {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+
+    padding: 3px 7px 3px 3px;
+
+    border-radius: 20px;
+
+    background: var(--game-panel-raised);
+    border: 1px solid var(--game-border);
+
+    color: var(--game-text);
+    font-size: 9px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.map-player-marker--self {
+    background: #244e78;
+    border-color: var(--game-blue);
+}
+
+.map-player-marker--other {
+    background: #55452e;
+    border-color: #a98243;
+}
+
+.map-player-marker__initials {
+    width: 17px;
+    height: 17px;
+
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    border-radius: 50%;
+
+    background: var(--game-blue);
+    color: white;
+
+    font-size: 8px;
+    font-weight: 700;
+}
+
+.map-player-marker--other .map-player-marker__initials {
+    background: var(--game-amber);
+    color: #263345;
+}
+
+.investigation-map__players {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+
+    min-height: 25px;
+
+    overflow: hidden;
+}
+
+.investigation-map__players-label {
+    color: var(--game-muted);
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.player-location {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+
+    padding: 4px 7px;
+
+    border-radius: 6px;
+    background: var(--game-panel-raised);
+
+    color: var(--game-text);
+    font-size: 9px;
+}
+
+.player-location span {
+    color: var(--game-muted);
+}
+
+/* --------------------------------------------------
+   ROOM DETAILS
+-------------------------------------------------- */
+
+.room-details {
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+
+    overflow: hidden;
+
+    background: var(--game-panel);
+    border-radius: var(--game-radius);
+}
+
+.room-details__scroll {
+    width: 100%;
+    height: 100%;
+
+    padding: 15px;
+
+    overflow-x: hidden;
+    overflow-y: auto;
+
+    scrollbar-color: #596e88 var(--game-panel);
+    scrollbar-width: thin;
+}
+
+.room-details__header {
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--game-border);
+}
+
+.room-details__header h2 {
+    margin: 4px 0 8px;
+
+    color: var(--game-text);
+    font-size: 21px;
+}
+
+.room-details__statuses {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.room-status {
+    display: inline-flex;
+    align-items: center;
+
+    padding: 4px 8px;
+
+    border-radius: 20px;
+
+    font-size: 9px;
+    font-weight: 700;
+}
+
+.room-status--completed,
+.room-status--unlocked {
+    background: var(--game-green-soft);
+    color: #a7e1c4;
+}
+
+.room-status--in_progress {
+    background: var(--game-blue-soft);
+    color: #c2dcfa;
+}
+
+.room-status--not_visited {
+    background: var(--game-panel-raised);
+    color: var(--game-muted);
+}
+
+.room-status--locked {
+    background: #344052;
+    color: #b0bdcc;
+}
+
+.room-details__description {
+    margin: 12px 0;
+
+    color: #c6d1df;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.room-details__players {
+    margin: 12px 0;
+}
+
+.room-details__players > strong {
+    display: block;
+    margin-bottom: 6px;
+
+    color: var(--game-muted);
+    font-size: 10px;
+}
+
+.room-details__players > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.room-player {
+    padding: 4px 8px;
+
+    border-radius: 6px;
+    background: var(--game-panel-raised);
+
+    color: var(--game-text);
+    font-size: 10px;
+}
+
+.room-details__move {
+    margin: 12px 0;
+}
+
+.room-details__locked-message {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    margin: 0;
+    padding: 10px;
+
+    border-radius: 8px;
+    background: var(--game-panel-soft);
+    border: 1px solid var(--game-border);
+
+    color: #c1ccda;
+    font-size: 11px;
+}
+
+.room-details__hint {
+    color: var(--game-muted);
+    font-size: 11px;
+}
+
+.room-details__section {
+    margin-top: 12px;
+    padding: 11px;
+
+    border-radius: 9px;
+    border: 1px solid var(--game-border);
+    background: var(--game-panel-soft);
+}
+
+.room-details__section h3,
+.room-section h4 {
+    margin: 0 0 9px;
+
+    color: var(--game-text);
+    font-size: 12px;
+}
+
+.room-details__moves {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.room-move {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+
+    color: var(--game-text);
+    font-size: 11px;
+}
+
+/* --------------------------------------------------
+   EVIDENCE, PUZZLES AND ITEMS INSIDE ROOM
+-------------------------------------------------- */
+
+.room-section {
+    color: var(--game-text);
+}
+
+.room-section > p {
+    color: var(--game-muted);
+    font-size: 11px;
+}
+
+.available-evidence ul,
+.available-room-items ul {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+
+    margin: 8px 0 0;
+    padding: 0;
+
+    list-style: none;
+}
+
+.available-evidence li,
+.available-room-items li {
+    padding: 9px;
+
+    border-radius: 8px;
+    border: 1px solid var(--game-border);
+    background: var(--game-panel);
+}
+
+.available-evidence li strong,
+.available-room-items li strong {
+    color: var(--game-text);
+    font-size: 11px;
+}
+
+.available-evidence li p {
+    margin: 5px 0 8px;
+
+    color: var(--game-muted);
+    font-size: 10px;
+    line-height: 1.5;
+}
+
+.available-room-items li {
+    color: var(--game-muted);
+    font-size: 10px;
+}
+
+.room-puzzles > div[style] {
+    padding: 10px !important;
+    margin: 8px 0 !important;
+
+    border: 1px solid var(--game-border) !important;
+    border-radius: 8px !important;
+
+    background: var(--game-panel) !important;
+}
+
+.room-puzzles h5 {
+    margin: 0 0 7px;
+
+    color: var(--game-muted);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+}
+
+.room-puzzles p {
+    color: #cbd5e1;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.room-puzzles input {
+    width: min(100%, 300px);
+
+    padding: 9px 10px;
+
+    border: 1px solid var(--game-border);
+    border-radius: 7px;
+
+    outline: none;
+
+    background: #1c2a3a;
+    color: var(--game-text);
+
+    font-size: 11px;
+}
+
+.room-puzzles input::placeholder {
+    color: var(--game-subtle);
+}
+
+.room-puzzles button,
+.available-evidence button,
+.available-room-items button {
+    margin-top: 5px;
+}
+
+.room-puzzles p[role="status"] {
+    padding: 7px 9px;
+
+    border-radius: 6px;
+    background: var(--game-panel-raised);
+
+    color: var(--game-text) !important;
+}
+
+.room-puzzles p[role="alert"],
+.available-evidence p[role="alert"],
+.available-room-items p[role="alert"] {
+    color: #f0a2a3 !important;
+}
+
+.available-evidence p[role="status"],
+.available-room-items p[style*="green"] {
+    color: #a7e1c4 !important;
+}
+
+/* --------------------------------------------------
+   INVENTORY - FIXED BOTTOM ROW
+-------------------------------------------------- */
+
+.inventory-bar {
+    position: static !important;
+
+    min-width: 0;
+    min-height: 0;
+
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 7px;
+
+    margin: 0 !important;
+    padding: 8px 12px !important;
+
+    overflow: hidden;
+
+    background: var(--game-panel) !important;
+    border: 1px solid var(--game-border) !important;
+    border-radius: var(--game-radius);
+}
+
+.inventory-bar__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.inventory-bar__header h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    margin: 2px 0 0;
+
+    color: var(--game-text);
+    font-size: 12px;
+}
+
+.inventory-bar__header h3 span {
+    color: var(--game-muted);
+    font-size: 10px;
+    font-weight: 500;
+}
+
+.inventory-bar__actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.inventory-bar__slots {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+
+    min-width: 0;
+    min-height: 0;
+
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+
+.inventory-slot {
+    position: relative;
+
+    flex: 0 0 105px;
+    min-width: 0;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    padding: 7px 8px 7px 21px;
+
+    overflow: hidden;
+
+    border-radius: 8px;
+
+    text-align: center;
+    font-size: 10px;
+}
+
+.inventory-slot strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.inventory-slot--filled {
+    background: #30465a;
+    border: 1px solid #5582a0;
+
+    color: #dceaf5;
+}
+
+.inventory-slot--empty {
+    background: #243246;
+    border: 1px dashed #596b80;
+
+    color: var(--game-subtle);
+}
+
+.inventory-slot__number {
+    position: absolute;
+    top: 5px;
+    left: 6px;
+
+    color: var(--game-muted);
+    font-size: 8px;
+}
+
+/* --------------------------------------------------
+   EMPTY / LOADING / ERROR STATES
+-------------------------------------------------- */
+
+.game-loading,
+.game-empty-state {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    min-width: 0;
+    min-height: 0;
+
+    padding: 20px;
+
+    color: var(--game-muted);
+    font-size: 12px;
+    text-align: center;
+}
+
+.game-error {
+    color: #f0a2a3;
+    font-size: 10px;
+}
+
+.active-session__error {
+    position: absolute;
+    top: 82px;
+    right: 20px;
+    z-index: 30;
+
+    max-width: 360px;
+
+    padding: 8px 12px;
+
+    border: 1px solid #85515a;
+    border-radius: 8px;
+
+    background: var(--game-red-soft);
+    color: #f0b5b7;
+
+    font-size: 11px;
+}
+
+
+/* --------------------------------------------------
+   APPLICATION ENTRY / MISSION CATALOGUE
+-------------------------------------------------- */
+
+.app {
+    min-height: 100dvh;
+    margin: 0;
+    padding: 28px clamp(18px, 4vw, 64px);
+
+    background:
+            radial-gradient(
+                    ellipse at top left,
+                    #2c4058 0%,
+                    transparent 48%
+            ),
+            var(--game-bg);
+
+    color: var(--game-text);
+    font-family: Inter, "Segoe UI", Arial, sans-serif;
+}
+
+.app-header {
+    margin-bottom: 24px;
+}
+
+.app-header h1 {
+    margin: 0;
+    color: var(--game-text);
+    font-size: 27px;
+    letter-spacing: 1px;
+}
+
+.app-header p {
+    margin: 5px 0 0;
+    color: var(--game-muted);
+    font-size: 12px;
+}
+
+.app-environment {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    margin-bottom: 24px;
+    padding: 10px 13px;
+
+    background: var(--game-panel);
+    border: 1px solid var(--game-border);
+    border-radius: 9px;
+}
+
+.app-environment h2 {
+    margin: 0;
+
+    color: var(--game-muted);
+    font-size: 11px;
+}
+
+.app-environment p {
+    margin: 0;
+    color: var(--game-green);
+    font-size: 11px;
+}
+
+/* --------------------------------------------------
+   CATALOGUE HEADER
+-------------------------------------------------- */
+
+.mission-catalogue {
+    width: 100%;
+    max-width: 1440px;
+    margin: 0 auto;
+}
+
+.mission-catalogue__header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+
+    margin-bottom: 24px;
+    padding-bottom: 20px;
+
+    border-bottom: 1px solid var(--game-border);
+}
+
+.mission-catalogue__eyebrow {
+    color: var(--game-amber);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+}
+
+.mission-catalogue__header h2 {
+    margin: 9px 0 7px;
+
+    color: var(--game-text);
+    font-size: clamp(24px, 3vw, 34px);
+    letter-spacing: -0.8px;
+}
+
+.mission-catalogue__header p {
+    max-width: 620px;
+    margin: 0;
+
+    color: var(--game-muted);
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.mission-catalogue__header-actions {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+}
+
+.mission-catalogue__count {
+    color: var(--game-muted);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.7px;
+    white-space: nowrap;
+}
+
+/* --------------------------------------------------
+   MISSION GRID
+-------------------------------------------------- */
+
+.mission-catalogue__grid {
+    display: grid;
+    grid-template-columns: repeat(
+        auto-fill,
+        minmax(min(100%, 300px), 1fr)
+    );
+
+    gap: 18px;
+}
+
+/* --------------------------------------------------
+   MISSION CARDS
+-------------------------------------------------- */
+
+.mission-card {
+    min-width: 0;
+    overflow: hidden;
+
+    background: var(--game-panel);
+    border: 1px solid var(--game-border);
+    border-radius: 13px;
+
+    transition:
+            transform 160ms ease,
+            border-color 160ms ease,
+            box-shadow 160ms ease;
+}
+
+.mission-card:hover {
+    transform: translateY(-3px);
+
+    border-color: #627b97;
+
+    box-shadow:
+            0 10px 28px rgba(0, 0, 0, 0.16);
+}
+
+.mission-card__art {
+    position: relative;
+
+    height: 145px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    overflow: hidden;
+
+    background:
+            radial-gradient(
+                    circle at center,
+                    rgba(82, 124, 166, 0.24),
+                    transparent 55%
+            ),
+            linear-gradient(
+                    135deg,
+                    #344a62,
+                    #223247
+            );
+
+    border-bottom: 1px solid var(--game-border);
+}
+
+.mission-card__art::before,
+.mission-card__art::after {
+    content: '';
+
+    position: absolute;
+
+    width: 170px;
+    height: 170px;
+
+    border: 1px solid rgba(183, 199, 218, 0.12);
+    border-radius: 50%;
+}
+
+.mission-card__art::after {
+    width: 235px;
+    height: 235px;
+}
+
+.mission-card__number {
+    position: absolute;
+    top: 13px;
+    left: 15px;
+
+    color: rgba(229, 234, 241, 0.7);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+.mission-card__symbol {
+    color: rgba(210, 224, 240, 0.9);
+
+    font-size: 44px;
+    font-weight: 300;
+    letter-spacing: 3px;
+
+    text-shadow:
+            0 4px 20px rgba(0, 0, 0, 0.3);
+}
+
+.mission-card__tag {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+
+    padding: 5px 8px;
+
+    border: 1px solid rgba(190, 207, 226, 0.2);
+    border-radius: 5px;
+
+    background: rgba(24, 39, 55, 0.6);
+    color: #b7c8da;
+
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+.mission-card__content {
+    display: flex;
+    flex-direction: column;
+
+    min-height: 185px;
+    padding: 17px;
+}
+
+.mission-card__content h3 {
+    margin: 0 0 9px;
+
+    color: var(--game-text);
+    font-size: 18px;
+}
+
+.mission-card__content > p {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+
+    margin: 0;
+
+    overflow: hidden;
+
+    color: var(--game-muted);
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.mission-card__footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+
+    margin-top: auto;
+    padding-top: 20px;
+}
+
+.mission-card__footer > span {
+    color: var(--game-subtle);
+    font-size: 9px;
+}
+
+/* --------------------------------------------------
+   LOADING / ERROR / EMPTY STATES
+-------------------------------------------------- */
+
+.mission-catalogue__state {
+    min-height: 260px;
+
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+
+    padding: 30px;
+
+    background: var(--game-panel);
+    border: 1px solid var(--game-border);
+    border-radius: 13px;
+
+    text-align: center;
+}
+
+.mission-catalogue__state h3 {
+    margin: 0;
+
+    color: var(--game-text);
+    font-size: 17px;
+}
+
+.mission-catalogue__state p {
+    margin: 0;
+
+    color: var(--game-muted);
+    font-size: 12px;
+}
+
+.mission-catalogue__state--error {
+    border-color: #80515b;
+}
+
+.mission-catalogue__empty-icon {
+    width: 42px;
+    height: 42px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    border: 1px solid var(--game-border);
+    border-radius: 50%;
+
+    color: var(--game-amber);
+    font-size: 20px;
+}
+
+.mission-catalogue__loader {
+    width: 28px;
+    height: 28px;
+
+    border: 3px solid var(--game-border);
+    border-top-color: var(--game-blue);
+    border-radius: 50%;
+
+    animation: mission-loading 700ms linear infinite;
+}
+
+@keyframes mission-loading {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* --------------------------------------------------
+   CATALOGUE RESPONSIVENESS
+-------------------------------------------------- */
+
+@media (max-width: 720px) {
+    .app {
+        padding: 20px 14px;
+    }
+
+    .mission-catalogue__header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .mission-catalogue__header-actions {
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    .mission-card__content {
+        min-height: 165px;
+    }
+}
+
+
+/* --------------------------------------------------
+   RESPONSIVE SIZING
+-------------------------------------------------- */
+
+@media (max-width: 1050px) {
+    .active-session {
+        grid-template-rows: 62px 112px minmax(0, 1fr) 92px;
+        gap: 9px;
+        padding: 10px;
+    }
+
+    .investigation-map {
+        grid-template-rows: 58px 104px minmax(0, 1fr) 84px;
+        gap: 9px;
+    }
+
+    .room-details__scroll {
+        padding: 11px;
+    }
+
+    .map-room {
+        min-width: 94px;
+        max-width: 120px;
+        padding: 7px 6px;
+    }
+
+    .map-room strong {
+        font-size: 9px;
+    }
+}
+
+@media (max-width: 720px) {
+    .active-session {
+        grid-template-rows: 58px 88px minmax(0, 1fr) 84px;
+        gap: 7px;
+        padding: 7px;
+    }
+
+    .active-session__identity h1 {
+        font-size: 16px;
+    }
+
+    .active-session__meta {
+        font-size: 9px;
+        gap: 6px;
+    }
+
+    .active-session__controls {
+        gap: 5px;
+    }
+
+    .session-status {
+        display: none;
+    }
+
+    .button {
+        padding: 7px 9px;
+        font-size: 9px;
+    }
+
+    .investigation-map {
+        grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+        gap: 7px;
+    }
+
+    .investigation-map__map-panel {
+        padding: 7px;
+    }
+
+    .room-details__scroll {
+        padding: 9px;
+    }
+
+    .room-details__header h2 {
+        font-size: 16px;
+    }
+
+    .evidence-entry {
+        flex-basis: 190px;
+    }
+
+    .inventory-slot {
+        flex-basis: 88px;
+    }
+}

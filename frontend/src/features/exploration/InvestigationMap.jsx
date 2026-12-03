@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 
-import { getSessionMap, movePlayerLocation } from './explorationApi';
+import {
+    getSessionMap,
+    movePlayerLocation
+} from './explorationApi';
+
 import MapRoom from './MapRoom';
 import MapPlayerMarker from './MapPlayerMarker';
 import RoomDetails from './RoomDetails';
@@ -11,18 +15,25 @@ const MAP_PADDING = 75;
 
 function computeNodePositions(nodes) {
     const positions = new Map();
+
     if (!nodes || nodes.length === 0) {
         return positions;
     }
 
-    const xs = nodes.map((n) => n.mapX);
-    const ys = nodes.map((n) => n.mapY);
+    const xs = nodes.map((node) => node.mapX);
+    const ys = nodes.map((node) => node.mapY);
+
     const minX = Math.min(...xs);
     const maxX = Math.max(...xs);
     const minY = Math.min(...ys);
     const maxY = Math.max(...ys);
 
-    const usePercentageScale = minX >= 0 && maxX <= 100 && minY >= 0 && maxY <= 100;
+    const usePercentageScale =
+        minX >= 0 &&
+        maxX <= 100 &&
+        minY >= 0 &&
+        maxY <= 100;
+
     const rangeMinX = usePercentageScale ? 0 : minX;
     const rangeMaxX = usePercentageScale ? 100 : maxX;
     const rangeMinY = usePercentageScale ? 0 : minY;
@@ -34,10 +45,17 @@ function computeNodePositions(nodes) {
     for (const node of nodes) {
         const x = rangeMaxX === rangeMinX
             ? MAP_WIDTH / 2
-            : MAP_PADDING + ((node.mapX - rangeMinX) / (rangeMaxX - rangeMinX)) * usableWidth;
+            : MAP_PADDING +
+            ((node.mapX - rangeMinX) /
+                (rangeMaxX - rangeMinX)) *
+            usableWidth;
+
         const y = rangeMaxY === rangeMinY
             ? MAP_HEIGHT / 2
-            : MAP_PADDING + ((node.mapY - rangeMinY) / (rangeMaxY - rangeMinY)) * usableHeight;
+            : MAP_PADDING +
+            ((node.mapY - rangeMinY) /
+                (rangeMaxY - rangeMinY)) *
+            usableHeight;
 
         positions.set(node.id, { x, y });
     }
@@ -45,9 +63,15 @@ function computeNodePositions(nodes) {
     return positions;
 }
 
-function InvestigationMap({ sessionId, inventoryFull, onInventoryChanged }) {
+function InvestigationMap({
+                              sessionId,
+                              inventoryFull,
+                              onInventoryChanged,
+                              onProgressChanged
+                          }) {
     const [mapData, setMapData] = useState(null);
     const [selectedNodeId, setSelectedNodeId] = useState(null);
+
     const [loading, setLoading] = useState(true);
     const [moving, setMoving] = useState(false);
     const [error, setError] = useState(null);
@@ -58,8 +82,16 @@ function InvestigationMap({ sessionId, inventoryFull, onInventoryChanged }) {
 
         try {
             const data = await getSessionMap(sessionId);
+
             setMapData(data);
-            setSelectedNodeId((prev) => prev ?? data.currentNodeId ?? data.nodes[0]?.id ?? null);
+
+            setSelectedNodeId((previous) => {
+                if (data.nodes?.some((node) => node.id === previous)) {
+                    return previous;
+                }
+
+                return data.currentNodeId ?? data.nodes?.[0]?.id ?? null;
+            });
         } catch (requestError) {
             setError(requestError.message);
         } finally {
@@ -68,10 +100,9 @@ function InvestigationMap({ sessionId, inventoryFull, onInventoryChanged }) {
     }
 
     useEffect(() => {
-        if (!sessionId) {
-            return;
+        if (sessionId) {
+            loadMap();
         }
-        loadMap();
     }, [sessionId]);
 
     function handleSelectNode(nodeId) {
@@ -84,7 +115,11 @@ function InvestigationMap({ sessionId, inventoryFull, onInventoryChanged }) {
         setMoving(true);
 
         try {
-            const updated = await movePlayerLocation(sessionId, targetNodeId);
+            const updated = await movePlayerLocation(
+                sessionId,
+                targetNodeId
+            );
+
             setMapData(updated);
             setSelectedNodeId(updated.currentNodeId);
         } catch (requestError) {
@@ -94,105 +129,155 @@ function InvestigationMap({ sessionId, inventoryFull, onInventoryChanged }) {
         }
     }
 
+    async function handleProgressChanged() {
+        await loadMap();
+        onProgressChanged?.();
+    }
+
     if (loading && !mapData) {
-        return <p>Loading investigation map...</p>;
+        return (
+            <section className="game-loading">
+                Loading investigation map...
+            </section>
+        );
     }
 
     if (!mapData) {
         return (
-            <div>
+            <section className="game-loading">
                 {error && <p role="alert">{error}</p>}
-                <button type="button" onClick={loadMap}>
+
+                <button
+                    className="button button--primary"
+                    type="button"
+                    onClick={loadMap}
+                >
                     Retry
                 </button>
-            </div>
+            </section>
         );
     }
 
     const nodes = mapData.nodes ?? [];
     const connections = mapData.connections ?? [];
-    const positions = computeNodePositions(nodes);
-    const nodesById = new Map(nodes.map((n) => [n.id, n]));
 
-    const currentNode = nodesById.get(mapData.currentNodeId) ?? null;
-    const connectedIds = new Set(currentNode?.connectedNodeIds ?? []);
-    const selectedNode = nodesById.get(selectedNodeId) ?? currentNode ?? nodes[0] ?? null;
-    const availableMoves = nodes.filter((n) => connectedIds.has(n.id));
+    const positions = computeNodePositions(nodes);
+
+    const nodesById = new Map(
+        nodes.map((node) => [node.id, node])
+    );
+
+    const currentNode =
+        nodesById.get(mapData.currentNodeId) ?? null;
+
+    const connectedIds = new Set(
+        currentNode?.connectedNodeIds ?? []
+    );
+
+    const selectedNode =
+        nodesById.get(selectedNodeId) ??
+        currentNode ??
+        nodes[0] ??
+        null;
+
+    const availableMoves = nodes.filter(
+        (node) => connectedIds.has(node.id)
+    );
+
     const players = mapData.players ?? [];
+
     const playersByNode = new Map();
+
     for (const player of players) {
         if (!player.currentNodeId) {
             continue;
         }
-        const list = playersByNode.get(player.currentNodeId) ?? [];
+
+        const list =
+            playersByNode.get(player.currentNodeId) ?? [];
+
         list.push(player);
         playersByNode.set(player.currentNodeId, list);
     }
 
     return (
-        <div style={{ marginTop: '20px' }}>
-            <h3>Investigation Map</h3>
+        <section className="investigation-map">
+            {/* Left: Map */}
 
-            <p>
-                <strong>Current Room:</strong>{' '}
-                {currentNode ? currentNode.title : 'Not placed in a room yet'}
-                {' '}
-                <button type="button" onClick={loadMap} disabled={loading || moving}>
-                    {loading ? 'Refreshing...' : 'Refresh Map & Players'}
-                </button>
-            </p>
+            <div className="investigation-map__map-panel">
+                <header className="panel-heading">
+                    <div>
+                        <span className="panel-heading__eyebrow">
+                            NAVIGATION
+                        </span>
 
-            {nodes.length === 0 ? (
-                <p>No rooms found for this mission version.</p>
-            ) : (
-                <>
-                    <div
-                        style={{
-                            position: 'relative',
-                            width: `${MAP_WIDTH}px`,
-                            height: `${MAP_HEIGHT}px`,
-                            border: '1px solid #9ca3af',
-                            borderRadius: '8px',
-                            backgroundColor: '#fafafa',
-                            overflow: 'hidden'
-                        }}
+                        <h2>Investigation Map</h2>
+                    </div>
+
+                    <button
+                        className="button button--secondary"
+                        type="button"
+                        onClick={loadMap}
+                        disabled={loading || moving}
                     >
+                        {loading ? 'Refreshing...' : 'Refresh'}
+                    </button>
+                </header>
+
+                {nodes.length === 0 ? (
+                    <div className="game-empty-state">
+                        No rooms found for this mission version.
+                    </div>
+                ) : (
+                    <div className="investigation-map__canvas">
                         <svg
-                            width={MAP_WIDTH}
-                            height={MAP_HEIGHT}
-                            style={{
-                                position: 'absolute',
-                                inset: 0,
-                                pointerEvents: 'none'
-                            }}
+                            className="investigation-map__connections"
+                            viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`}
+                            preserveAspectRatio="none"
                         >
-                            {connections.map((conn) => {
-                                const from = positions.get(conn.sourceNodeId);
-                                const to = positions.get(conn.targetNodeId);
+                            {connections.map((connection) => {
+                                const from = positions.get(
+                                    connection.sourceNodeId
+                                );
+
+                                const to = positions.get(
+                                    connection.targetNodeId
+                                );
+
                                 if (!from || !to) {
                                     return null;
                                 }
 
                                 const neighborNode =
-                                    conn.sourceNodeId === mapData.currentNodeId
-                                        ? nodesById.get(conn.targetNodeId)
-                                        : conn.targetNodeId === mapData.currentNodeId
-                                            ? nodesById.get(conn.sourceNodeId)
+                                    connection.sourceNodeId ===
+                                    mapData.currentNodeId
+                                        ? nodesById.get(
+                                            connection.targetNodeId
+                                        )
+                                        : connection.targetNodeId ===
+                                        mapData.currentNodeId
+                                            ? nodesById.get(
+                                                connection.sourceNodeId
+                                            )
                                             : null;
 
                                 const isReachableEdge = Boolean(
-                                    neighborNode && neighborNode.unlocked !== false
+                                    neighborNode &&
+                                    neighborNode.unlocked !== false
                                 );
 
                                 return (
                                     <line
-                                        key={`${conn.sourceNodeId}-${conn.targetNodeId}`}
+                                        key={`${connection.sourceNodeId}-${connection.targetNodeId}`}
                                         x1={from.x}
                                         y1={from.y}
                                         x2={to.x}
                                         y2={to.y}
-                                        stroke={isReachableEdge ? '#15803d' : '#9ca3af'}
-                                        strokeWidth={isReachableEdge ? 3 : 2}
+                                        className={
+                                            isReachableEdge
+                                                ? 'map-connection map-connection--reachable'
+                                                : 'map-connection'
+                                        }
                                     />
                                 );
                             })}
@@ -203,17 +288,24 @@ function InvestigationMap({ sessionId, inventoryFull, onInventoryChanged }) {
                                 key={node.id}
                                 node={node}
                                 position={positions.get(node.id)}
-                                isCurrent={node.id === mapData.currentNodeId}
+                                isCurrent={
+                                    node.id === mapData.currentNodeId
+                                }
                                 isConnected={connectedIds.has(node.id)}
-                                isSelected={selectedNode?.id === node.id}
+                                isSelected={
+                                    selectedNode?.id === node.id
+                                }
                                 disabled={moving}
                                 onSelect={handleSelectNode}
                             />
                         ))}
 
                         {nodes.map((node) => {
-                            const playersHere = playersByNode.get(node.id);
+                            const playersHere =
+                                playersByNode.get(node.id);
+
                             const position = positions.get(node.id);
+
                             if (!playersHere || !position) {
                                 return null;
                             }
@@ -221,63 +313,83 @@ function InvestigationMap({ sessionId, inventoryFull, onInventoryChanged }) {
                             return (
                                 <div
                                     key={`players-${node.id}`}
+                                    className="investigation-map__player-markers"
                                     style={{
-                                        position: 'absolute',
-                                        left: `${position.x}px`,
-                                        top: `${position.y + 40}px`,
-                                        transform: 'translateX(-50%)',
-                                        display: 'flex',
-                                        flexWrap: 'wrap',
-                                        justifyContent: 'center',
-                                        gap: '4px',
-                                        maxWidth: '200px',
-                                        pointerEvents: 'none'
+                                        left: `${(position.x / MAP_WIDTH) * 100}%`,
+                                        top: `${((position.y + 42) / MAP_HEIGHT) * 100}%`
                                     }}
                                 >
                                     {playersHere.map((player) => (
-                                        <MapPlayerMarker key={player.userId} player={player} />
+                                        <MapPlayerMarker
+                                            key={player.userId}
+                                            player={player}
+                                        />
                                     ))}
                                 </div>
                             );
                         })}
                     </div>
+                )}
 
-                    {players.length > 0 && (
-                        <p style={{ marginTop: '8px' }}>
-                            <strong>Players:</strong>{' '}
-                            {players.map((player, index) => (
-                                <span key={player.userId}>
-                                    {index > 0 && ', '}
-                                    {player.currentPlayer ? 'You' : player.displayName}
-                                    {' – '}
-                                    {nodesById.get(player.currentNodeId)?.title ?? 'unknown room'}
+                {players.length > 0 && (
+                    <div className="investigation-map__players">
+                        <span className="investigation-map__players-label">
+                            Players
+                        </span>
+
+                        {players.map((player) => (
+                            <span
+                                key={player.userId}
+                                className="player-location"
+                            >
+                                {player.currentPlayer
+                                    ? 'You'
+                                    : player.displayName}
+
+                                <span>
+                                    {nodesById.get(player.currentNodeId)?.title
+                                        ?? 'Unknown room'}
                                 </span>
-                            ))}
-                        </p>
-                    )}
+                            </span>
+                        ))}
+                    </div>
+                )}
 
-                    {error && (
-                        <p role="alert" style={{ color: '#b91c1c', marginTop: '12px' }}>
-                            {error}
-                        </p>
-                    )}
+                {error && (
+                    <p className="game-error" role="alert">
+                        {error}
+                    </p>
+                )}
+            </div>
 
-                    <RoomDetails
-                        sessionId={sessionId}
-                        room={selectedNode}
-                        isCurrent={selectedNode?.id === mapData.currentNodeId}
-                        isConnected={selectedNode ? connectedIds.has(selectedNode.id) : false}
-                        availableMoves={availableMoves}
-                        moving={moving}
-                        onMove={handleMove}
-                        onProgressChanged={loadMap}
-                        playersHere={selectedNode ? playersByNode.get(selectedNode.id) ?? [] : []}
-                        inventoryFull={inventoryFull}
-                        onInventoryChanged={onInventoryChanged}
-                    />
-                </>
-            )}
-        </div>
+            {/* Right: Selected room */}
+
+            <div className="investigation-map__room-panel">
+                <RoomDetails
+                    sessionId={sessionId}
+                    room={selectedNode}
+                    isCurrent={
+                        selectedNode?.id === mapData.currentNodeId
+                    }
+                    isConnected={
+                        selectedNode
+                            ? connectedIds.has(selectedNode.id)
+                            : false
+                    }
+                    availableMoves={availableMoves}
+                    moving={moving}
+                    onMove={handleMove}
+                    onProgressChanged={handleProgressChanged}
+                    playersHere={
+                        selectedNode
+                            ? playersByNode.get(selectedNode.id) ?? []
+                            : []
+                    }
+                    inventoryFull={inventoryFull}
+                    onInventoryChanged={onInventoryChanged}
+                />
+            </div>
+        </section>
     );
 }
 

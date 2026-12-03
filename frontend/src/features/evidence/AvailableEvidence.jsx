@@ -60,7 +60,7 @@ function AvailableEvidence({ sessionId, roomId, onProgressChanged }) {
     }
 
     return (
-        <section style={{ marginTop: '16px' }}>
+        <section className="room-section available-evidence">
             <h4>Available Evidence</h4>
 
             <button

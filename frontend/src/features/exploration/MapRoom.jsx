@@ -1,3 +1,6 @@
+const MAP_WIDTH = 640;
+const MAP_HEIGHT = 400;
+
 function formatProgressStatus(status) {
     switch (status) {
         case 'COMPLETED':
@@ -10,55 +13,54 @@ function formatProgressStatus(status) {
 }
 
 function MapRoom({
-    node,
-    position,
-    isCurrent,
-    isConnected,
-    isSelected,
-    disabled,
-    onSelect
-}) {
+                     node,
+                     position,
+                     isCurrent,
+                     isConnected,
+                     isSelected,
+                     disabled,
+                     onSelect
+                 }) {
     const isUnlocked = node.unlocked !== false;
+    const isCompleted = node.progressStatus === 'COMPLETED';
 
-    let backgroundColor = '#f3f4f6';
-    let borderColor = '#6b7280';
+    let state = 'available';
 
     if (isCurrent) {
-        backgroundColor = '#dbeafe';
-        borderColor = '#1d4ed8';
+        state = 'current';
     } else if (!isUnlocked) {
-        backgroundColor = '#fee2e2';
-        borderColor = '#b91c1c';
+        state = 'locked';
+    } else if (isCompleted) {
+        state = 'completed';
     } else if (isConnected) {
-        backgroundColor = '#dcfce7';
-        borderColor = '#15803d';
+        state = 'reachable';
     }
 
     return (
         <button
+            className={[
+                'map-room',
+                `map-room--${state}`,
+                isSelected ? 'map-room--selected' : ''
+            ].join(' ')}
             type="button"
             onClick={() => onSelect(node.id)}
             disabled={disabled}
+            aria-pressed={isSelected}
             style={{
-                position: 'absolute',
-                left: `${position.x}px`,
-                top: `${position.y}px`,
-                transform: 'translate(-50%, -50%)',
-                minWidth: '130px',
-                padding: '8px 10px',
-                borderRadius: '8px',
-                border: `${isSelected ? 3 : 2}px solid ${borderColor}`,
-                backgroundColor,
-                cursor: disabled ? 'not-allowed' : 'pointer',
-                textAlign: 'center',
-                boxShadow: isSelected ? '0 0 0 2px #111827' : 'none'
+                left: `${(position.x / MAP_WIDTH) * 100}%`,
+                top: `${(position.y / MAP_HEIGHT) * 100}%`
             }}
         >
-            <div><strong>{node.title}</strong></div>
-            {isCurrent && <div><small>Current location</small></div>}
-            {!isCurrent && !isUnlocked && <div><small>Locked</small></div>}
-            {!isCurrent && isUnlocked && isConnected && <div><small>Reachable</small></div>}
-            <div><small>{formatProgressStatus(node.progressStatus)}</small></div>
+            <strong>{node.title}</strong>
+
+            <span className="map-room__status">
+                {isCurrent
+                    ? 'Current location'
+                    : !isUnlocked
+                        ? 'Locked'
+                        : formatProgressStatus(node.progressStatus)}
+            </span>
         </button>
     );
 }
