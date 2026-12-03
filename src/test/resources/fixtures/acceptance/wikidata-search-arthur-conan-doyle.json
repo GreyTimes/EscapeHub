@@ -1,0 +1,20 @@
+{
+  "searchinfo": { "search": "Arthur Conan Doyle" },
+  "search": [
+    {
+      "id": "Q35610",
+      "label": "Arthur Conan Doyle",
+      "description": "British writer and physician (1859-1930)",
+      "concepturi": "http://www.wikidata.org/entity/Q35610",
+      "url": "//www.wikidata.org/wiki/Q35610"
+    },
+    {
+      "id": "Q5148411",
+      "label": "Arthur Conan Doyle bibliography",
+      "description": "Wikimedia list article",
+      "concepturi": "http://www.wikidata.org/entity/Q5148411",
+      "url": "//www.wikidata.org/wiki/Q5148411"
+    }
+  ],
+  "success": 1
+}

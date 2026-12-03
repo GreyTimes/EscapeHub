@@ -5,10 +5,12 @@ on:
   push:
     branches:
       - main
+      - master
 
   pull_request:
     branches:
       - main
+      - master
 
   workflow_dispatch:
 
@@ -26,23 +28,25 @@ jobs:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_DB: escapehub
+          POSTGRES_DB: escapehub_test
           POSTGRES_USER: escapehub
           POSTGRES_PASSWORD: local_dev_change_this
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U escapehub -d escapehub"
+          --health-cmd "pg_isready -U escapehub -d escapehub_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
 
     # Environment variables available to backend tests
     env:
-      POSTGRES_DB: escapehub
+      POSTGRES_DB: escapehub_test
       POSTGRES_USER: escapehub
       POSTGRES_PASSWORD: local_dev_change_this
       POSTGRES_PORT: 5432
+      TEST_POSTGRES_USER: escapehub
+      TEST_POSTGRES_PASSWORD: local_dev_change_this
 
     steps:
       - name: Checkout repository
