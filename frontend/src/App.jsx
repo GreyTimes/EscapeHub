@@ -97,106 +97,117 @@ function App() {
     }
 
     return (
-        <main>
-            <h1>EscapeHub</h1>
-
-            <p>Collaborative Mystery and Escape Room Platform</p>
-
-            <section>
-                <h2>Development Environment</h2>
-                <p>Backend status: {backendStatus}</p>
-            </section>
-
+        <main className="app">
             {startedSession ? (
                 <ActiveSession
                     session={startedSession}
+                    mission={selectedMission}
                     onSessionAbandoned={handleSessionAbandoned}
                 />
-            ) : recoveryStatus === 'checking' ? (
-                <section>
-                    <h2>Checking for an active mission...</h2>
-                    <p>
-                        Please wait while EscapeHub checks your saved progress.
-                    </p>
-                </section>
-            ) : recoveryStatus === 'error' ? (
-                <section>
-                    <h2>Unable to check your active mission</h2>
-
-                    <p>{recoveryError}</p>
-
-                    <button
-                        type="button"
-                        onClick={() =>
-                            setRecoveryAttempt((attempt) => attempt + 1)
-                        }
-                    >
-                        Retry
-                    </button>
-                </section>
-            ) : recoverableSession ? (
-                <section>
-                    <h2>Active Mission Found</h2>
-
-                    <p>You already have an active mission saved.</p>
-
-                    <p>
-                        Mode: <strong>{recoverableSession.mode}</strong>
-                    </p>
-
-                    <p>
-                        Started:{' '}
-                        <strong>
-                            {recoverableSession.startedAt
-                                ? new Date(
-                                    recoverableSession.startedAt
-                                ).toLocaleString()
-                                : 'Unknown'}
-                        </strong>
-                    </p>
-
-                    <button
-                        type="button"
-                        onClick={handleContinueMission}
-                    >
-                        Continue Mission
-                    </button>
-                </section>
-            ) : !selectedMission ? (
-                <MissionCatalogue
-                    onSelectMission={setSelectedMission}
-                />
-            ) : inTeamSetup ? (
-                <TeamsPage
-                    missionVersionId={selectedMission.missionVersionId}
-                    currentUserId={DEV_USER_ID}
-                    onSessionStarted={(session) => {
-                        setStartedSession(session);
-                        setInTeamSetup(false);
-                    }}
-                    onBack={() => setInTeamSetup(false)}
-                />
             ) : (
-                <div>
-                    <p>
-                        Selected mission:{' '}
-                        <strong>{selectedMission.title}</strong>
-                    </p>
+                <>
+                    <header className="app-header">
+                        <h1>EscapeHub</h1>
+                        <p>
+                            Collaborative Mystery and Escape Room Platform
+                        </p>
+                    </header>
 
-                    <button
-                        type="button"
-                        onClick={() => setSelectedMission(null)}
-                    >
-                        Back to Missions
-                    </button>
+                    <section className="app-environment">
+                        <h2>Development Environment</h2>
+                        <p>Backend: {backendStatus}</p>
+                    </section>
 
-                    <PlayModeSelector
-                        missionId={selectedMission.missionId}
-                        missionVersionId={selectedMission.missionVersionId}
-                        onSoloStarted={setStartedSession}
-                        onTeamSelected={() => setInTeamSetup(true)}
-                    />
-                </div>
+                    {recoveryStatus === 'checking' ? (
+                        <section>
+                            <h2>Checking for an active mission...</h2>
+                            <p>
+                                Please wait while EscapeHub checks your saved
+                                progress.
+                            </p>
+                        </section>
+                    ) : recoveryStatus === 'error' ? (
+                        <section>
+                            <h2>Unable to check your active mission</h2>
+
+                            <p>{recoveryError}</p>
+
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    setRecoveryAttempt((attempt) => attempt + 1)
+                                }
+                            >
+                                Retry
+                            </button>
+                        </section>
+                    ) : recoverableSession ? (
+                        <section>
+                            <h2>Active Mission Found</h2>
+
+                            <p>
+                                You already have an active mission saved.
+                            </p>
+
+                            <p>
+                                Mode: <strong>{recoverableSession.mode}</strong>
+                            </p>
+
+                            <p>
+                                Started:{' '}
+                                <strong>
+                                    {recoverableSession.startedAt
+                                        ? new Date(
+                                            recoverableSession.startedAt
+                                        ).toLocaleString()
+                                        : 'Unknown'}
+                                </strong>
+                            </p>
+
+                            <button
+                                type="button"
+                                onClick={handleContinueMission}
+                            >
+                                Continue Mission
+                            </button>
+                        </section>
+                    ) : !selectedMission ? (
+                        <MissionCatalogue
+                            onSelectMission={setSelectedMission}
+                        />
+                    ) : inTeamSetup ? (
+                        <TeamsPage
+                            missionVersionId={selectedMission.missionVersionId}
+                            currentUserId={DEV_USER_ID}
+                            onSessionStarted={(session) => {
+                                setStartedSession(session);
+                                setInTeamSetup(false);
+                            }}
+                            onBack={() => setInTeamSetup(false)}
+                        />
+                    ) : (
+                        <div>
+                            <p>
+                                Selected mission:{' '}
+                                <strong>{selectedMission.title}</strong>
+                            </p>
+
+                            <button
+                                type="button"
+                                onClick={() => setSelectedMission(null)}
+                            >
+                                Back to Missions
+                            </button>
+
+                            <PlayModeSelector
+                                missionId={selectedMission.missionId}
+                                missionVersionId={selectedMission.missionVersionId}
+                                onSoloStarted={setStartedSession}
+                                onTeamSelected={() => setInTeamSetup(true)}
+                            />
+                        </div>
+                    )}
+                </>
             )}
         </main>
     );

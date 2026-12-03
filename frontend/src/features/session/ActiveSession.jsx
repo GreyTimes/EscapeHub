@@ -5,21 +5,31 @@ import {
     getSession,
     MISSION_COMPLETED_EVENT
 } from '../../services/sessionApi';
+
 import InvestigationMap from '../exploration/InvestigationMap';
 import EvidenceJournal from '../evidence/EvidenceJournal';
 import MissionResults from './MissionResults';
 import InventoryBar from '../inventory/InventoryBar';
-import { getPlayerInventory, INVENTORY_SLOTS } from '../inventory/inventoryApi';
+import {
+    getPlayerInventory,
+    INVENTORY_SLOTS
+} from '../inventory/inventoryApi';
+
+import '../../styles/game.css';
 
 const STATUS_REFRESH_MS = 10000;
 
-function ActiveSession({ session, onSessionAbandoned }) {
+function ActiveSession({ session, mission, onSessionAbandoned }) {
     const [currentSession, setCurrentSession] = useState(session);
+
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
+
     const [inventory, setInventory] = useState([]);
     const [inventoryLoading, setInventoryLoading] = useState(false);
     const [inventoryError, setInventoryError] = useState(null);
+
+    const [journalRefreshTrigger, setJournalRefreshTrigger] = useState(0);
 
     useEffect(() => {
         setCurrentSession(session);
@@ -29,6 +39,10 @@ function ActiveSession({ session, onSessionAbandoned }) {
     const isActive = currentSession.status === 'ACTIVE';
 
     async function loadInventory() {
+        if (!sessionId) {
+            return;
+        }
+
         setInventoryLoading(true);
         setInventoryError(null);
 
@@ -73,12 +87,24 @@ function ActiveSession({ session, onSessionAbandoned }) {
             }
         }
 
-        window.addEventListener(MISSION_COMPLETED_EVENT, handleMissionCompleted);
-        const intervalId = window.setInterval(refreshStatus, STATUS_REFRESH_MS);
+        window.addEventListener(
+            MISSION_COMPLETED_EVENT,
+            handleMissionCompleted
+        );
+
+        const intervalId = window.setInterval(
+            refreshStatus,
+            STATUS_REFRESH_MS
+        );
 
         return () => {
             cancelled = true;
-            window.removeEventListener(MISSION_COMPLETED_EVENT, handleMissionCompleted);
+
+            window.removeEventListener(
+                MISSION_COMPLETED_EVENT,
+                handleMissionCompleted
+            );
+
             window.clearInterval(intervalId);
         };
     }, [sessionId, isActive]);
@@ -97,6 +123,10 @@ function ActiveSession({ session, onSessionAbandoned }) {
         }
     }
 
+    function handleProgressChanged() {
+        setJournalRefreshTrigger((previous) => previous + 1);
+    }
+
     if (currentSession.status === 'COMPLETED') {
         return (
             <MissionResults
@@ -106,42 +136,92 @@ function ActiveSession({ session, onSessionAbandoned }) {
         );
     }
 
-    return (
-        <section>
-            <h2>Active Mission Session</h2>
+    const missionTitle =
+        mission?.title ??
+        currentSession.missionTitle ??
+        currentSession.mission?.title ??
+        'Active Mission';
 
-            <p><strong>Session ID:</strong> {sessionId}</p>
-            <p><strong>Mode:</strong> {currentSession.mode}</p>
-            <p><strong>Status:</strong> {currentSession.status}</p>
-            {currentSession.teamId && (
-                <p><strong>Team ID:</strong> {currentSession.teamId}</p>
-            )}
+    const shortSessionId = sessionId
+        ? sessionId.substring(0, 8)
+        : 'Unknown';
+
+    return (
+        <section className="active-session">
+            {/* 1. Scenario information */}
+
+            <header className="active-session__header">
+                <div className="active-session__identity">
+                    <div className="active-session__eyebrow">
+                        ESCAPEHUB / INVESTIGATION
+                    </div>
+
+                    <h1>{missionTitle}</h1>
+
+                    <div className="active-session__meta">
+                        <span>
+                            {currentSession.mode === 'TEAM'
+                                ? 'Team investigation'
+                                : 'Solo investigation'}
+                        </span>
+
+                        <span>Session #{shortSessionId}</span>
+
+                        {currentSession.teamId && (
+                            <span>Team session</span>
+                        )}
+                    </div>
+                </div>
+
+                <div className="active-session__controls">
+                    <span
+                        className={`session-status ${
+                            isActive
+                                ? 'session-status--active'
+                                : 'session-status--inactive'
+                        }`}
+                    >
+                        {currentSession.status}
+                    </span>
+
+                    {isActive && (
+                        <button
+                            className="button button--danger"
+                            type="button"
+                            onClick={handleAbandon}
+                            disabled={loading}
+                        >
+                            {loading ? 'Abandoning...' : 'Abandon Mission'}
+                        </button>
+                    )}
+                </div>
+            </header>
+
+            {/* 2. Shared evidence journal */}
+
+            <EvidenceJournal
+                sessionId={sessionId}
+                refreshTrigger={journalRefreshTrigger}
+            />
+
+            {/* 3. Map and current room */}
 
             {isActive && (
-                <>
-                    <button
-                        type="button"
-                        onClick={handleAbandon}
-                        disabled={loading}
-                    >
-                        {loading ? 'Abandoning...' : 'Abandon Session'}
-                    </button>
-
-                    <InvestigationMap
-                        sessionId={sessionId}
-                        inventoryFull={inventory.length >= INVENTORY_SLOTS}
-                        onInventoryChanged={loadInventory}
-                    />
-                </>
+                <InvestigationMap
+                    sessionId={sessionId}
+                    inventoryFull={inventory.length >= INVENTORY_SLOTS}
+                    onInventoryChanged={loadInventory}
+                    onProgressChanged={handleProgressChanged}
+                />
             )}
 
             {error && (
-                <p role="alert">
+                <div className="active-session__error" role="alert">
                     {error}
-                </p>
+                </div>
             )}
 
-            <EvidenceJournal sessionId={sessionId} />
+            {/* 4. Personal inventory */}
 
             {isActive && (
                 <InventoryBar

@@ -58,7 +58,7 @@ function AvailableRoomItems({ sessionId, roomId, inventoryFull, onInventoryChang
     }
 
     return (
-        <section style={{ marginTop: '16px' }}>
+        <section className="room-section available-room-items">
             <h4>Items in this Room</h4>
 
             <button

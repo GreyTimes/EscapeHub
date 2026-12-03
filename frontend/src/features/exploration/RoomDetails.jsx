@@ -14,152 +14,184 @@ function formatProgressStatus(status) {
 }
 
 function RoomDetails({
-    sessionId,
-    room,
-    isCurrent,
-    isConnected,
-    availableMoves,
-    moving,
-    onMove,
-    onProgressChanged,
-    playersHere = [],
-    inventoryFull = false,
-    onInventoryChanged
-}) {
+                         sessionId,
+                         room,
+                         isCurrent,
+                         isConnected,
+                         availableMoves,
+                         moving,
+                         onMove,
+                         onProgressChanged,
+                         playersHere = [],
+                         inventoryFull = false,
+                         onInventoryChanged
+                     }) {
     if (!room) {
-        return <p>Select a room on the map to view its details.</p>;
+        return (
+            <div className="room-details room-details--empty">
+                <div className="game-empty-state">
+                    Select a room on the map to view its details.
+                </div>
+            </div>
+        );
     }
 
     const isUnlocked = room.unlocked !== false;
 
+    const progressStatus = room.progressStatus ?? 'NOT_VISITED';
+
     return (
-        <div
-            style={{
-                marginTop: '16px',
-                padding: '12px',
-                border: '1px solid #d1d5db',
-                borderRadius: '8px',
-                maxWidth: '640px'
-            }}
-        >
-            <h4>
-                {room.title}
-                {isCurrent ? ' (You are here)' : ''}
-            </h4>
+        <section className="room-details">
+            <div className="room-details__scroll">
+                <header className="room-details__header">
+                    <span className="panel-heading__eyebrow">
+                        {isCurrent ? 'CURRENT LOCATION' : 'ROOM DETAILS'}
+                    </span>
 
-            <p>
-                {room.description ||
-                    'No description available for this room.'}
-            </p>
+                    <h2>{room.title}</h2>
 
-            <p>
-                <small>
-                    Status: <strong>{formatProgressStatus(room.progressStatus)}</strong>
-                    {' | '}
-                    Access: <strong>{isUnlocked ? 'Unlocked' : 'Locked'}</strong>
-                    {' | '}
-                    Coordinates: ({room.mapX}, {room.mapY})
-                </small>
-            </p>
-
-            <p>
-                <small>
-                    Players here:{' '}
-                    {playersHere.length === 0
-                        ? 'nobody'
-                        : playersHere
-                            .map((player) => (player.currentPlayer ? 'You' : player.displayName))
-                            .join(', ')}
-                </small>
-            </p>
-
-            {!isCurrent && (
-                <div>
-                    {!isUnlocked ? (
-                        <p style={{ color: '#b91c1c' }}>
-                            <strong>Locked:</strong> Complete the required unlock conditions before entering this room.
-                        </p>
-                    ) : isConnected ? (
-                        <button
-                            type="button"
-                            onClick={() => onMove(room.id)}
-                            disabled={moving}
+                    <div className="room-details__statuses">
+                        <span
+                            className={`room-status room-status--${progressStatus.toLowerCase()}`}
                         >
-                            {moving
-                                ? 'Moving...'
-                                : `Move to ${room.title}`}
-                        </button>
-                    ) : (
-                        <p>
-                            <em>
-                                Not directly connected to your current room.
-                            </em>
-                        </p>
-                    )}
-                </div>
-            )}
+                            {formatProgressStatus(progressStatus)}
+                        </span>
 
-            <div style={{ marginTop: '12px' }}>
-                <strong>
-                    Available moves from your current room:
-                </strong>
+                        <span
+                            className={`room-status ${
+                                isUnlocked
+                                    ? 'room-status--unlocked'
+                                    : 'room-status--locked'
+                            }`}
+                        >
+                            {isUnlocked ? 'Unlocked' : 'Locked'}
+                        </span>
+                    </div>
+                </header>
 
-                {availableMoves.length === 0 ? (
-                    <p>No connected rooms available.</p>
-                ) : (
-                    <ul>
-                        {availableMoves.map((targetRoom) => {
-                            const targetUnlocked = targetRoom.unlocked !== false;
+                <p className="room-details__description">
+                    {room.description ||
+                        'No description available for this room.'}
+                </p>
 
-                            return (
-                                <li
-                                    key={targetRoom.id}
-                                    style={{ marginBottom: '4px' }}
+                {playersHere.length > 0 && (
+                    <div className="room-details__players">
+                        <strong>Players here</strong>
+
+                        <div>
+                            {playersHere.map((player) => (
+                                <span
+                                    key={player.userId}
+                                    className="room-player"
                                 >
-                                    {targetRoom.title}{' '}
-                                    {targetUnlocked ? (
-                                        <button
-                                            type="button"
-                                            onClick={() => onMove(targetRoom.id)}
-                                            disabled={moving}
-                                        >
-                                            {moving ? 'Moving...' : 'Move'}
-                                        </button>
-                                    ) : (
-                                        <button type="button" disabled>
-                                            Locked
-                                        </button>
-                                    )}
-                                </li>
-                            );
-                        })}
-                    </ul>
+                                    {player.currentPlayer
+                                        ? 'You'
+                                        : player.displayName}
+                                </span>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {!isCurrent && (
+                    <div className="room-details__move">
+                        {!isUnlocked ? (
+                            <p className="room-details__locked-message">
+                                <strong>This room is locked.</strong>
+                                <span>
+                                    Complete the required unlock conditions
+                                    before entering.
+                                </span>
+                            </p>
+                        ) : isConnected ? (
+                            <button
+                                className="button button--primary"
+                                type="button"
+                                onClick={() => onMove(room.id)}
+                                disabled={moving}
+                            >
+                                {moving
+                                    ? 'Moving...'
+                                    : `Move to ${room.title}`}
+                            </button>
+                        ) : (
+                            <p className="room-details__hint">
+                                This room is not directly connected to your
+                                current location.
+                            </p>
+                        )}
+                    </div>
+                )}
+
+                {isCurrent && (
+                    <>
+                        <div className="room-details__section">
+                            <AvailableEvidence
+                                sessionId={sessionId}
+                                roomId={room.id}
+                                onProgressChanged={onProgressChanged}
+                            />
+                        </div>
+
+                        <div className="room-details__section">
+                            <RoomPuzzles
+                                sessionId={sessionId}
+                                roomId={room.id}
+                                onProgressChanged={onProgressChanged}
+                            />
+                        </div>
+
+                        <div className="room-details__section">
+                            <AvailableRoomItems
+                                sessionId={sessionId}
+                                roomId={room.id}
+                                inventoryFull={inventoryFull}
+                                onInventoryChanged={onInventoryChanged}
+                            />
+                        </div>
+                    </>
+                )}
+
+                {availableMoves.length > 0 && isCurrent && (
+                    <div className="room-details__section">
+                        <h3>Connected Rooms</h3>
+
+                        <div className="room-details__moves">
+                            {availableMoves.map((targetRoom) => {
+                                const targetUnlocked =
+                                    targetRoom.unlocked !== false;
+
+                                return (
+                                    <div
+                                        className="room-move"
+                                        key={targetRoom.id}
+                                    >
+                                        <span>{targetRoom.title}</span>
+
+                                        {targetUnlocked ? (
+                                            <button
+                                                className="button button--secondary"
+                                                type="button"
+                                                onClick={() =>
+                                                    onMove(targetRoom.id)
+                                                }
+                                                disabled={moving}
+                                            >
+                                                {moving ? 'Moving...' : 'Enter'}
+                                            </button>
+                                        ) : (
+                                            <span className="room-status room-status--locked">
+                                                Locked
+                                            </span>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
                 )}
             </div>
-
-            {isCurrent && (
-                <>
-                    <AvailableEvidence
-                        sessionId={sessionId}
-                        roomId={room.id}
-                        onProgressChanged={onProgressChanged}
-                    />
-
-                    <RoomPuzzles
-                        sessionId={sessionId}
-                        roomId={room.id}
-                        onProgressChanged={onProgressChanged}
-                    />
-
-                    <AvailableRoomItems
-                        sessionId={sessionId}
-                        roomId={room.id}
-                        inventoryFull={inventoryFull}
-                        onInventoryChanged={onInventoryChanged}
-                    />
-                </>
-            )}
-        </div>
+        </section>
     );
 }
 
