@@ -4,6 +4,8 @@ import com.escapehub.escapehub.config.DevelopmentCurrentUserFilter;
 import com.escapehub.escapehub.puzzle.dto.PuzzleAnswerResponse;
 import com.escapehub.escapehub.puzzle.dto.PuzzleResponse;
 import com.escapehub.escapehub.puzzle.dto.SubmitPuzzleAnswerRequest;
+import com.escapehub.escapehub.puzzle.dto.PuzzleSearchRequest;
+import com.escapehub.escapehub.puzzle.dto.PuzzleSearchResponse;
 import com.escapehub.escapehub.puzzle.service.PuzzleService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
@@ -29,6 +31,26 @@ public class PuzzleController {
     ) {
         return puzzleService.getPuzzlesForNode(sessionId, nodeId, currentUserId);
     }
+
+
+    @PostMapping("/sessions/{sessionId}/puzzles/{puzzleId}/search")
+    public PuzzleSearchResponse searchExternalPuzzle(
+            @PathVariable UUID sessionId,
+            @PathVariable UUID puzzleId,
+            @Valid @RequestBody PuzzleSearchRequest request,
+            @RequestAttribute(
+                    name = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE,
+                    required = false
+            ) UUID currentUserId
+    ) {
+        return puzzleService.searchExternalPuzzle(
+                sessionId,
+                puzzleId,
+                request.query(),
+                currentUserId
+        );
+    }
+
 
     @PostMapping("/sessions/{sessionId}/puzzles/{puzzleId}/answer")
     public PuzzleAnswerResponse submitAnswer(

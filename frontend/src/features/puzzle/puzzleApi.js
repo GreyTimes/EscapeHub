@@ -1,9 +1,12 @@
+
 import { apiRequest } from '../../services/api';
 
-export function getRoomPuzzles(sessionId, nodeId) {
-    return apiRequest(
+export async function getRoomPuzzles(sessionId, nodeId) {
+    const puzzles = await apiRequest(
         `/sessions/${sessionId}/nodes/${nodeId}/puzzles`
     );
+
+    return puzzles ?? [];
 }
 
 export function submitPuzzleAnswer(sessionId, puzzleId, answer) {
@@ -12,6 +15,16 @@ export function submitPuzzleAnswer(sessionId, puzzleId, answer) {
         {
             method: 'POST',
             body: { answer }
+        }
+    );
+}
+
+export function searchExternalPuzzle(sessionId, puzzleId, query) {
+    return apiRequest(
+        `/sessions/${sessionId}/puzzles/${puzzleId}/search`,
+        {
+            method: 'POST',
+            body: { query }
         }
     );
 }

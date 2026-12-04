@@ -5,9 +5,11 @@ import {
     movePlayerLocation
 } from './explorationApi';
 
+import useRoomPuzzles from '../puzzle/useRoomPuzzles';
 import MapRoom from './MapRoom';
 import MapPlayerMarker from './MapPlayerMarker';
 import RoomDetails from './RoomDetails';
+import ExternalDataPuzzle from '../puzzle/ExternalDataPuzzle';
 
 const MAP_WIDTH = 640;
 const MAP_HEIGHT = 400;
@@ -75,6 +77,12 @@ function InvestigationMap({
     const [loading, setLoading] = useState(true);
     const [moving, setMoving] = useState(false);
     const [error, setError] = useState(null);
+
+    const puzzleState = useRoomPuzzles({
+        sessionId,
+        roomId: mapData?.currentNodeId ?? null,
+        onProgressChanged: handleProgressChanged
+    });
 
     async function loadMap() {
         setError(null);
@@ -202,8 +210,13 @@ function InvestigationMap({
 
     return (
         <section className="investigation-map">
-            {/* Left: Map */}
+            {/* Left: External Data Puzzles */}
+            <ExternalDataPuzzle
+                sessionId={sessionId}
+                puzzleState={puzzleState}
+            />
 
+            {/* Center: Investigation Map */}
             <div className="investigation-map__map-panel">
                 <header className="panel-heading">
                     <div>
@@ -368,6 +381,7 @@ function InvestigationMap({
                 <RoomDetails
                     sessionId={sessionId}
                     room={selectedNode}
+                    puzzleState={puzzleState}
                     isCurrent={
                         selectedNode?.id === mapData.currentNodeId
                     }
