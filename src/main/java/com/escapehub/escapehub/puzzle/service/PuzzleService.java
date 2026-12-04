@@ -22,6 +22,10 @@ import com.escapehub.escapehub.puzzle.entity.SessionPuzzleProgress;
 import com.escapehub.escapehub.puzzle.handler.ExternalDataPuzzleConfiguration;
 import com.escapehub.escapehub.puzzle.repository.PuzzleRepository;
 import com.escapehub.escapehub.puzzle.repository.SessionPuzzleProgressRepository;
+import com.escapehub.escapehub.puzzle.dto.PuzzleSearchResponse;
+import com.escapehub.escapehub.puzzle.handler.ExternalDataPuzzleConfiguration.ExternalSource;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,6 +51,7 @@ public class PuzzleService {
     private final EvidenceRepository evidenceRepository;
     private final SessionEvidenceDiscoveryRepository discoveryRepository;
     private final ExternalPuzzleEvaluationDelegate externalPuzzleEvaluationDelegate;
+    private final ExternalPuzzleSearchDelegate externalPuzzleSearchDelegate;
 
     public PuzzleService(
             PuzzleRepository puzzleRepository,
@@ -58,7 +63,8 @@ public class PuzzleService {
             RoomProgressService roomProgressService,
             EvidenceRepository evidenceRepository,
             SessionEvidenceDiscoveryRepository discoveryRepository,
-            ExternalPuzzleEvaluationDelegate externalPuzzleEvaluationDelegate
+            ExternalPuzzleEvaluationDelegate externalPuzzleEvaluationDelegate,
+            ExternalPuzzleSearchDelegate externalPuzzleSearchDelegate
     ) {
         this.puzzleRepository = puzzleRepository;
         this.progressRepository = progressRepository;
@@ -70,6 +76,7 @@ public class PuzzleService {
         this.evidenceRepository = evidenceRepository;
         this.discoveryRepository = discoveryRepository;
         this.externalPuzzleEvaluationDelegate = externalPuzzleEvaluationDelegate;
+        this.externalPuzzleSearchDelegate = externalPuzzleSearchDelegate;
     }
 
     @Transactional(readOnly = true)
@@ -111,6 +118,100 @@ public class PuzzleService {
                 ))
                 .toList();
     }
+
+
+    public PuzzleSearchResponse searchExternalPuzzle(
+            UUID sessionId,
+            UUID puzzleId,
+            String query,
+            UUID userId
+    ) {
+        requireUser(userId);
+
+        MissionSession session = findSessionOrThrow(sessionId);
+
+        if (!session.isActive()) {
+            throw new SessionException(
+                    SessionException.Reason.SESSION_NOT_ACTIVE,
+                    "This mission is no longer active."
+            );
+        }
+
+        SessionMember member = findMemberOrThrow(sessionId, userId);
+
+        Puzzle puzzle = puzzleRepository.findById(puzzleId)
+                .orElseThrow(() -> new SessionException(
+                        SessionException.Reason.PUZZLE_NOT_FOUND,
+                        "Puzzle not found."
+                ));
+
+        MissionNode node = missionNodeRepository.findById(puzzle.getNodeId())
+                .filter(found ->
+                        found.getMissionVersionId().equals(session.getMissionVersionId())
+                )
+                .orElseThrow(() -> new SessionException(
+                        SessionException.Reason.PUZZLE_NOT_FOUND,
+                        "Puzzle not found in this mission."
+                ));
+
+        requirePlayerInRoom(member, node.getId());
+
+        if (puzzle.getType() != PuzzleType.EXTERNAL_DATA) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Search is only available for EXTERNAL_DATA puzzles."
+            );
+        }
+
+        if (query == null || query.isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "query is required."
+            );
+        }
+
+        String normalizedQuery = query.trim();
+
+        if (normalizedQuery.length() > 255) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "query must be at most 255 characters."
+            );
+        }
+
+        if (puzzle.getExternalSource() == null
+                || puzzle.getExternalSource().isBlank()) {
+            throw new IllegalStateException(
+                    "External puzzle source is missing for puzzle: "
+                            + puzzle.getPuzzleKey()
+            );
+        }
+
+        ExternalSource source;
+
+        try {
+            source = ExternalSource.fromString(puzzle.getExternalSource());
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalStateException(
+                    "Invalid external source configured for puzzle: "
+                            + puzzle.getPuzzleKey(),
+                    exception
+            );
+        }
+
+        var results = externalPuzzleSearchDelegate.search(
+                source,
+                normalizedQuery
+        );
+
+        return new PuzzleSearchResponse(
+                puzzleId,
+                source,
+                normalizedQuery,
+                results
+        );
+    }
+
 
     @Transactional
     public PuzzleAnswerResponse submitAnswer(

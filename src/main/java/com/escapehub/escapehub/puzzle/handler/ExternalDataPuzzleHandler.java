@@ -212,6 +212,10 @@ public class ExternalDataPuzzleHandler {
             addIfNotBlank(values, result.title());
             addIfNotBlank(values, result.workKey());
 
+            if (result.firstPublishYear() != null) {
+                values.add(String.valueOf(result.firstPublishYear()));
+            }
+
             if (result.authors() != null) {
                 result.authors().forEach(author ->
                         addIfNotBlank(values, author)

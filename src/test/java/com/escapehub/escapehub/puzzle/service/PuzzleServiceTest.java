@@ -23,6 +23,9 @@ import com.escapehub.escapehub.puzzle.repository.SessionPuzzleProgressRepository
 import com.escapehub.escapehub.mission.progression.service.RoomProgressService;
 import com.escapehub.escapehub.puzzle.entity.PuzzleType;
 import com.escapehub.escapehub.puzzle.handler.ExternalDataPuzzleConfiguration;
+import com.escapehub.escapehub.puzzle.dto.PuzzleSearchResponse;
+import com.escapehub.escapehub.puzzle.dto.PuzzleSearchResult;
+import com.escapehub.escapehub.puzzle.handler.ExternalDataPuzzleConfiguration.ExternalSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,6 +56,9 @@ class PuzzleServiceTest {
 
     @Mock
     private ExternalPuzzleEvaluationDelegate externalPuzzleEvaluationDelegate;
+
+    @Mock
+    private ExternalPuzzleSearchDelegate externalPuzzleSearchDelegate;
 
     @Mock
     private MissionSessionRepository sessionRepository;
@@ -99,7 +105,8 @@ class PuzzleServiceTest {
                 roomProgressService,
                 evidenceRepository,
                 discoveryRepository,
-                externalPuzzleEvaluationDelegate
+                externalPuzzleEvaluationDelegate,
+                externalPuzzleSearchDelegate
         );
 
         session = new MissionSession(missionVersionId, SessionMode.SOLO, null, userId);
@@ -602,4 +609,313 @@ class PuzzleServiceTest {
 
         assertEquals(SessionException.Reason.MISSING_CURRENT_USER, exception.getReason());
     }
+
+
+    @Test
+    void searchExternalPuzzleUsesConfiguredWikidataSource() {
+        Puzzle puzzle = externalPuzzle();
+        givenPlayerInPuzzleRoom(puzzle);
+
+        List<PuzzleSearchResult> results = List.of(
+                new PuzzleSearchResult(
+                        "Q42",
+                        "Douglas Adams",
+                        "English writer and humorist",
+                        "https://www.wikidata.org/wiki/Q42",
+                        List.of(),
+                        null,
+                        null
+                )
+        );
+
+        when(externalPuzzleSearchDelegate.search(
+                ExternalSource.WIKIDATA,
+                "Douglas Adams"
+        )).thenReturn(results);
+
+        PuzzleSearchResponse response = service.searchExternalPuzzle(
+                sessionId,
+                puzzleId,
+                "  Douglas Adams  ",
+                userId
+        );
+
+        assertEquals(puzzleId, response.puzzleId());
+        assertEquals(ExternalSource.WIKIDATA, response.source());
+        assertEquals("Douglas Adams", response.query());
+        assertEquals(1, response.results().size());
+        assertEquals("Q42", response.results().get(0).id());
+
+        verify(externalPuzzleSearchDelegate).search(
+                ExternalSource.WIKIDATA,
+                "Douglas Adams"
+        );
+
+        verifyNoInteractions(progressRepository);
+    }
+
+    @Test
+    void searchExternalPuzzleUsesConfiguredOpenLibrarySource() {
+        Puzzle puzzle = externalPuzzle();
+        puzzle.setExternalSource("OPEN_LIBRARY");
+
+        givenPlayerInPuzzleRoom(puzzle);
+
+        List<PuzzleSearchResult> results = List.of(
+                new PuzzleSearchResult(
+                        "/works/OL123W",
+                        "The Hobbit",
+                        null,
+                        "https://openlibrary.org/works/OL123W",
+                        List.of("J. R. R. Tolkien"),
+                        1937,
+                        150
+                )
+        );
+
+        when(externalPuzzleSearchDelegate.search(
+                ExternalSource.OPEN_LIBRARY,
+                "The Hobbit"
+        )).thenReturn(results);
+
+        PuzzleSearchResponse response = service.searchExternalPuzzle(
+                sessionId,
+                puzzleId,
+                "The Hobbit",
+                userId
+        );
+
+        assertEquals(ExternalSource.OPEN_LIBRARY, response.source());
+        assertEquals("The Hobbit", response.query());
+        assertEquals(1, response.results().size());
+        assertEquals("The Hobbit", response.results().get(0).title());
+        assertEquals(
+                "J. R. R. Tolkien",
+                response.results().get(0).authors().get(0)
+        );
+
+        verify(externalPuzzleSearchDelegate).search(
+                ExternalSource.OPEN_LIBRARY,
+                "The Hobbit"
+        );
+
+        verifyNoInteractions(progressRepository);
+    }
+
+    @Test
+    void searchExternalPuzzleReturnsEmptyResults() {
+        Puzzle puzzle = externalPuzzle();
+        givenPlayerInPuzzleRoom(puzzle);
+
+        when(externalPuzzleSearchDelegate.search(
+                ExternalSource.WIKIDATA,
+                "Unknown entity"
+        )).thenReturn(List.of());
+
+        PuzzleSearchResponse response = service.searchExternalPuzzle(
+                sessionId,
+                puzzleId,
+                "Unknown entity",
+                userId
+        );
+
+        assertTrue(response.results().isEmpty());
+        assertEquals(ExternalSource.WIKIDATA, response.source());
+
+        verifyNoInteractions(progressRepository);
+    }
+
+    @Test
+    void cannotSearchQuestionPuzzle() {
+        Puzzle puzzle = puzzle(false);
+        givenPlayerInPuzzleRoom(puzzle);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.searchExternalPuzzle(
+                        sessionId,
+                        puzzleId,
+                        "Athens",
+                        userId
+                )
+        );
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+
+        verifyNoInteractions(externalPuzzleSearchDelegate);
+    }
+
+    @Test
+    void blankSearchQueryIsRejected() {
+        Puzzle puzzle = externalPuzzle();
+        givenPlayerInPuzzleRoom(puzzle);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.searchExternalPuzzle(
+                        sessionId,
+                        puzzleId,
+                        "   ",
+                        userId
+                )
+        );
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+
+        verifyNoInteractions(externalPuzzleSearchDelegate);
+    }
+
+    @Test
+    void searchQueryLongerThan255CharactersIsRejected() {
+        Puzzle puzzle = externalPuzzle();
+        givenPlayerInPuzzleRoom(puzzle);
+
+        String query = "a".repeat(256);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.searchExternalPuzzle(
+                        sessionId,
+                        puzzleId,
+                        query,
+                        userId
+                )
+        );
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+
+        verifyNoInteractions(externalPuzzleSearchDelegate);
+    }
+
+    @Test
+    void playerInAnotherRoomCannotSearchExternalPuzzle() {
+        Puzzle puzzle = externalPuzzle();
+        givenPlayerInPuzzleRoom(puzzle);
+
+        member.setCurrentNodeId(UUID.randomUUID());
+
+        SessionException exception = assertThrows(
+                SessionException.class,
+                () -> service.searchExternalPuzzle(
+                        sessionId,
+                        puzzleId,
+                        "Douglas Adams",
+                        userId
+                )
+        );
+
+        assertEquals(
+                SessionException.Reason.NOT_IN_PUZZLE_ROOM,
+                exception.getReason()
+        );
+
+        verifyNoInteractions(externalPuzzleSearchDelegate);
+    }
+
+    @Test
+    void puzzleOfAnotherMissionCannotBeSearched() {
+        Puzzle puzzle = externalPuzzle();
+        givenPlayerInPuzzleRoom(puzzle);
+
+        node.setMissionVersionId(UUID.randomUUID());
+
+        SessionException exception = assertThrows(
+                SessionException.class,
+                () -> service.searchExternalPuzzle(
+                        sessionId,
+                        puzzleId,
+                        "Douglas Adams",
+                        userId
+                )
+        );
+
+        assertEquals(
+                SessionException.Reason.PUZZLE_NOT_FOUND,
+                exception.getReason()
+        );
+
+        verifyNoInteractions(externalPuzzleSearchDelegate);
+    }
+
+    @Test
+    void nonMemberCannotSearchExternalPuzzle() {
+        when(sessionRepository.findById(sessionId))
+                .thenReturn(Optional.of(session));
+
+        when(memberRepository.findBySessionIdAndUserId(sessionId, userId))
+                .thenReturn(Optional.empty());
+
+        SessionException exception = assertThrows(
+                SessionException.class,
+                () -> service.searchExternalPuzzle(
+                        sessionId,
+                        puzzleId,
+                        "Douglas Adams",
+                        userId
+                )
+        );
+
+        assertEquals(
+                SessionException.Reason.NOT_A_SESSION_MEMBER,
+                exception.getReason()
+        );
+
+        verifyNoInteractions(externalPuzzleSearchDelegate);
+    }
+
+    @Test
+    void cannotSearchInInactiveSession() {
+        session.setStatus(MissionSessionStatus.COMPLETED);
+
+        when(sessionRepository.findById(sessionId))
+                .thenReturn(Optional.of(session));
+
+        SessionException exception = assertThrows(
+                SessionException.class,
+                () -> service.searchExternalPuzzle(
+                        sessionId,
+                        puzzleId,
+                        "Douglas Adams",
+                        userId
+                )
+        );
+
+        assertEquals(
+                SessionException.Reason.SESSION_NOT_ACTIVE,
+                exception.getReason()
+        );
+
+        verifyNoInteractions(externalPuzzleSearchDelegate);
+    }
+
+    @Test
+    void temporarySearchFailureDoesNotConsumePuzzleAttempt() {
+        Puzzle puzzle = externalPuzzle();
+        givenPlayerInPuzzleRoom(puzzle);
+
+        when(externalPuzzleSearchDelegate.search(
+                ExternalSource.WIKIDATA,
+                "Douglas Adams"
+        )).thenThrow(new ResponseStatusException(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "External data search is currently unavailable."
+        ));
+
+        assertThrows(
+                ResponseStatusException.class,
+                () -> service.searchExternalPuzzle(
+                        sessionId,
+                        puzzleId,
+                        "Douglas Adams",
+                        userId
+                )
+        );
+
+        verifyNoInteractions(progressRepository);
+        verify(externalPuzzleSearchDelegate).search(
+                ExternalSource.WIKIDATA,
+                "Douglas Adams"
+        );
+    }
+
 }

@@ -212,6 +212,7 @@ function InvestigationMap({
         <section className="investigation-map">
             {/* Left: External Data Puzzles */}
             <ExternalDataPuzzle
+                sessionId={sessionId}
                 puzzleState={puzzleState}
             />
 
