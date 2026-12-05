@@ -6,6 +6,7 @@ import com.escapehub.escapehub.evidence.session.SessionEvidenceDiscovery;
 import com.escapehub.escapehub.evidence.session.SessionEvidenceDiscoveryRepository;
 import com.escapehub.escapehub.mission.map.entity.MissionNode;
 import com.escapehub.escapehub.mission.map.repository.MissionNodeRepository;
+import com.escapehub.escapehub.mission.progression.service.RoomProgressService;
 import com.escapehub.escapehub.mission.session.entity.MissionSession;
 import com.escapehub.escapehub.mission.session.entity.MissionSessionStatus;
 import com.escapehub.escapehub.mission.session.entity.SessionMember;
@@ -16,24 +17,23 @@ import com.escapehub.escapehub.mission.session.service.MissionSessionService;
 import com.escapehub.escapehub.mission.session.service.SessionException;
 import com.escapehub.escapehub.puzzle.dto.PuzzleAnswerResponse;
 import com.escapehub.escapehub.puzzle.dto.PuzzleResponse;
-import com.escapehub.escapehub.puzzle.entity.Puzzle;
-import com.escapehub.escapehub.puzzle.entity.SessionPuzzleProgress;
-import com.escapehub.escapehub.puzzle.repository.PuzzleRepository;
-import com.escapehub.escapehub.puzzle.repository.SessionPuzzleProgressRepository;
-import com.escapehub.escapehub.mission.progression.service.RoomProgressService;
-import com.escapehub.escapehub.puzzle.entity.PuzzleType;
-import com.escapehub.escapehub.puzzle.handler.ExternalDataPuzzleConfiguration;
 import com.escapehub.escapehub.puzzle.dto.PuzzleSearchResponse;
 import com.escapehub.escapehub.puzzle.dto.PuzzleSearchResult;
+import com.escapehub.escapehub.puzzle.entity.Puzzle;
+import com.escapehub.escapehub.puzzle.entity.PuzzleType;
+import com.escapehub.escapehub.puzzle.entity.SessionPuzzleProgress;
+import com.escapehub.escapehub.puzzle.handler.ExternalDataPuzzleConfiguration;
 import com.escapehub.escapehub.puzzle.handler.ExternalDataPuzzleConfiguration.ExternalSource;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
+import com.escapehub.escapehub.puzzle.repository.PuzzleRepository;
+import com.escapehub.escapehub.puzzle.repository.SessionPuzzleProgressRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.List;
@@ -48,6 +48,7 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class PuzzleServiceTest {
+
     @Mock
     private PuzzleRepository puzzleRepository;
 
@@ -121,7 +122,13 @@ class PuzzleServiceTest {
     }
 
     private Puzzle puzzle(boolean finalPuzzle) {
-        Puzzle puzzle = new Puzzle(nodeId, "capital", "What is the capital of Greece?", "Athens", finalPuzzle);
+        Puzzle puzzle = new Puzzle(
+                nodeId,
+                "capital",
+                "What is the capital of Greece?",
+                "Athens",
+                finalPuzzle
+        );
         puzzle.setId(puzzleId);
         return puzzle;
     }
@@ -139,14 +146,47 @@ class PuzzleServiceTest {
         return puzzle;
     }
 
+    /**
+     * Configures the normal session lookup used by puzzle search operations.
+     *
+     * searchExternalPuzzle() still uses findById(), not findByIdForUpdate().
+     */
     private void givenPlayerInPuzzleRoom(Puzzle puzzle) {
-        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
-        when(memberRepository.findBySessionIdAndUserId(sessionId, userId)).thenReturn(Optional.of(member));
-        when(puzzleRepository.findById(puzzleId)).thenReturn(Optional.of(puzzle));
-        when(missionNodeRepository.findById(nodeId)).thenReturn(Optional.of(node));
+        when(sessionRepository.findById(sessionId))
+                .thenReturn(Optional.of(session));
+
+        when(memberRepository.findBySessionIdAndUserId(sessionId, userId))
+                .thenReturn(Optional.of(member));
+
+        when(puzzleRepository.findById(puzzleId))
+                .thenReturn(Optional.of(puzzle));
+
+        when(missionNodeRepository.findById(nodeId))
+                .thenReturn(Optional.of(node));
+    }
+
+    /**
+     * Configures the pessimistically locked session lookup used by submitAnswer().
+     *
+     * Final puzzles additionally call lockActiveSession(), which checks the
+     * session status after acquiring the lock.
+     */
+    private void givenPlayerInPuzzleRoomForAnswer(Puzzle puzzle) {
+        when(sessionRepository.findByIdForUpdate(sessionId))
+                .thenReturn(Optional.of(session));
+
+        when(memberRepository.findBySessionIdAndUserId(sessionId, userId))
+                .thenReturn(Optional.of(member));
+
+        when(puzzleRepository.findById(puzzleId))
+                .thenReturn(Optional.of(puzzle));
+
+        when(missionNodeRepository.findById(nodeId))
+                .thenReturn(Optional.of(node));
+
         if (puzzle.isFinalPuzzle()) {
-            when(sessionRepository.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
-            when(sessionRepository.findStatusById(sessionId)).thenReturn(Optional.of(MissionSessionStatus.ACTIVE));
+            when(sessionRepository.findStatusById(sessionId))
+                    .thenReturn(Optional.of(MissionSessionStatus.ACTIVE));
         }
     }
 
@@ -169,15 +209,27 @@ class PuzzleServiceTest {
         return evidence;
     }
 
-    private void givenMissionEvidence(List<Evidence> required, List<SessionEvidenceDiscovery> discoveries) {
-        when(missionNodeRepository.findByMissionVersionId(missionVersionId)).thenReturn(List.of(node));
+    private void givenMissionEvidence(
+            List<Evidence> required,
+            List<SessionEvidenceDiscovery> discoveries
+    ) {
+        when(missionNodeRepository.findByMissionVersionId(missionVersionId))
+                .thenReturn(List.of(node));
+
         when(evidenceRepository.findByNodeIdInAndEvidenceKeyIn(eq(List.of(nodeId)), any()))
                 .thenReturn(required);
-        when(discoveryRepository.findAllBySessionIdOrderByDiscoveredAtAsc(sessionId)).thenReturn(discoveries);
+
+        when(discoveryRepository.findAllBySessionIdOrderByDiscoveredAtAsc(sessionId))
+                .thenReturn(discoveries);
     }
 
     private SessionEvidenceDiscovery discovered(Evidence evidence, UUID byUserId) {
-        return new SessionEvidenceDiscovery(sessionId, evidence.getId(), byUserId, Instant.now());
+        return new SessionEvidenceDiscovery(
+                sessionId,
+                evidence.getId(),
+                byUserId,
+                Instant.now()
+        );
     }
 
     @Test
@@ -185,14 +237,23 @@ class PuzzleServiceTest {
         Puzzle puzzle = finalPuzzleRequiring("catalogue-card", "signed-note");
         Evidence card = evidence("catalogue-card", "Catalogue Card");
         Evidence note = evidence("signed-note", "Signed Note");
-        givenPlayerInPuzzleRoom(puzzle);
-        when(progressRepository.findBySessionIdAndPuzzleId(sessionId, puzzleId)).thenReturn(Optional.empty());
-        givenMissionEvidence(List.of(card, note), List.of(discovered(card, userId), discovered(note, userId)));
 
-        PuzzleAnswerResponse response = service.submitAnswer(sessionId, puzzleId, "1894-blackwood", userId);
+        givenPlayerInPuzzleRoomForAnswer(puzzle);
+
+        when(progressRepository.findBySessionIdAndPuzzleId(sessionId, puzzleId))
+                .thenReturn(Optional.empty());
+
+        givenMissionEvidence(
+                List.of(card, note),
+                List.of(discovered(card, userId), discovered(note, userId))
+        );
+
+        PuzzleAnswerResponse response =
+                service.submitAnswer(sessionId, puzzleId, "1894-blackwood", userId);
 
         assertTrue(response.correct());
         assertTrue(response.missionCompleted());
+
         verify(missionSessionService).completeSession(session);
     }
 
@@ -201,9 +262,16 @@ class PuzzleServiceTest {
         Puzzle puzzle = finalPuzzleRequiring("catalogue-card", "signed-note");
         Evidence card = evidence("catalogue-card", "Catalogue Card");
         Evidence note = evidence("signed-note", "Signed Note");
-        givenPlayerInPuzzleRoom(puzzle);
-        when(progressRepository.findBySessionIdAndPuzzleId(sessionId, puzzleId)).thenReturn(Optional.empty());
-        givenMissionEvidence(List.of(card, note), List.of(discovered(card, userId)));
+
+        givenPlayerInPuzzleRoomForAnswer(puzzle);
+
+        when(progressRepository.findBySessionIdAndPuzzleId(sessionId, puzzleId))
+                .thenReturn(Optional.empty());
+
+        givenMissionEvidence(
+                List.of(card, note),
+                List.of(discovered(card, userId))
+        );
 
         SessionException exception = assertThrows(
                 SessionException.class,
@@ -212,6 +280,7 @@ class PuzzleServiceTest {
 
         assertEquals(SessionException.Reason.MISSING_REQUIRED_EVIDENCE, exception.getReason());
         assertTrue(exception.getMessage().contains("Signed Note"));
+
         verify(missionSessionService, never()).completeSession(any());
     }
 
@@ -219,10 +288,15 @@ class PuzzleServiceTest {
     void missingEvidenceDoesNotConsumeAttempt() {
         Puzzle puzzle = finalPuzzleRequiring("catalogue-card");
         Evidence card = evidence("catalogue-card", "Catalogue Card");
+
         SessionPuzzleProgress progress = new SessionPuzzleProgress(sessionId, puzzleId);
         progress.recordAttempt();
-        givenPlayerInPuzzleRoom(puzzle);
-        when(progressRepository.findBySessionIdAndPuzzleId(sessionId, puzzleId)).thenReturn(Optional.of(progress));
+
+        givenPlayerInPuzzleRoomForAnswer(puzzle);
+
+        when(progressRepository.findBySessionIdAndPuzzleId(sessionId, puzzleId))
+                .thenReturn(Optional.of(progress));
+
         givenMissionEvidence(List.of(card), List.of());
 
         assertThrows(
@@ -232,22 +306,33 @@ class PuzzleServiceTest {
 
         assertEquals(1, progress.getAttemptsUsed());
         assertFalse(progress.isSolved());
+
         verify(progressRepository, never()).save(any());
     }
 
     @Test
     void evidenceDiscoveredByDifferentTeamMembersIsEnough() {
         UUID teammateId = UUID.randomUUID();
+
         Puzzle puzzle = finalPuzzleRequiring("catalogue-card", "signed-note");
         Evidence card = evidence("catalogue-card", "Catalogue Card");
         Evidence note = evidence("signed-note", "Signed Note");
-        givenPlayerInPuzzleRoom(puzzle);
-        when(progressRepository.findBySessionIdAndPuzzleId(sessionId, puzzleId)).thenReturn(Optional.empty());
-        givenMissionEvidence(List.of(card, note), List.of(discovered(card, userId), discovered(note, teammateId)));
 
-        PuzzleAnswerResponse response = service.submitAnswer(sessionId, puzzleId, "1894-BLACKWOOD", userId);
+        givenPlayerInPuzzleRoomForAnswer(puzzle);
+
+        when(progressRepository.findBySessionIdAndPuzzleId(sessionId, puzzleId))
+                .thenReturn(Optional.empty());
+
+        givenMissionEvidence(
+                List.of(card, note),
+                List.of(discovered(card, userId), discovered(note, teammateId))
+        );
+
+        PuzzleAnswerResponse response =
+                service.submitAnswer(sessionId, puzzleId, "1894-BLACKWOOD", userId);
 
         assertTrue(response.missionCompleted());
+
         verify(missionSessionService).completeSession(session);
     }
 
@@ -255,7 +340,7 @@ class PuzzleServiceTest {
     void correctExternalAnswerSolvesPuzzleAndSavesProgress() {
         Puzzle puzzle = externalPuzzle();
 
-        givenPlayerInPuzzleRoom(puzzle);
+        givenPlayerInPuzzleRoomForAnswer(puzzle);
 
         when(progressRepository.findBySessionIdAndPuzzleId(sessionId, puzzleId))
                 .thenReturn(Optional.empty());
@@ -299,7 +384,7 @@ class PuzzleServiceTest {
     void wrongExternalAnswerCountsAsAttemptButDoesNotSolvePuzzle() {
         Puzzle puzzle = externalPuzzle();
 
-        givenPlayerInPuzzleRoom(puzzle);
+        givenPlayerInPuzzleRoomForAnswer(puzzle);
 
         when(progressRepository.findBySessionIdAndPuzzleId(sessionId, puzzleId))
                 .thenReturn(Optional.empty());
@@ -334,7 +419,7 @@ class PuzzleServiceTest {
     void unavailableExternalDataDoesNotConsumeAttemptOrSaveProgress() {
         Puzzle puzzle = externalPuzzle();
 
-        givenPlayerInPuzzleRoom(puzzle);
+        givenPlayerInPuzzleRoomForAnswer(puzzle);
 
         SessionPuzzleProgress progress =
                 new SessionPuzzleProgress(sessionId, puzzleId);
@@ -374,15 +459,24 @@ class PuzzleServiceTest {
     void wrongFinalAnswerWithAllEvidenceDoesNotCompleteMission() {
         Puzzle puzzle = finalPuzzleRequiring("catalogue-card");
         Evidence card = evidence("catalogue-card", "Catalogue Card");
-        givenPlayerInPuzzleRoom(puzzle);
-        when(progressRepository.findBySessionIdAndPuzzleId(sessionId, puzzleId)).thenReturn(Optional.empty());
-        givenMissionEvidence(List.of(card), List.of(discovered(card, userId)));
 
-        PuzzleAnswerResponse response = service.submitAnswer(sessionId, puzzleId, "1900-SMITH", userId);
+        givenPlayerInPuzzleRoomForAnswer(puzzle);
+
+        when(progressRepository.findBySessionIdAndPuzzleId(sessionId, puzzleId))
+                .thenReturn(Optional.empty());
+
+        givenMissionEvidence(
+                List.of(card),
+                List.of(discovered(card, userId))
+        );
+
+        PuzzleAnswerResponse response =
+                service.submitAnswer(sessionId, puzzleId, "1900-SMITH", userId);
 
         assertFalse(response.correct());
         assertFalse(response.missionCompleted());
         assertEquals(1, response.attemptsUsed());
+
         verify(missionSessionService, never()).completeSession(any());
     }
 
@@ -390,12 +484,20 @@ class PuzzleServiceTest {
     void finalPuzzleIsRejectedWhenTeammateAlreadyCompletedMission() {
         Puzzle puzzle = finalPuzzleRequiring();
 
-        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
-        when(memberRepository.findBySessionIdAndUserId(sessionId, userId)).thenReturn(Optional.of(member));
-        when(puzzleRepository.findById(puzzleId)).thenReturn(Optional.of(puzzle));
-        when(missionNodeRepository.findById(nodeId)).thenReturn(Optional.of(node));
-        when(sessionRepository.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
-        when(sessionRepository.findStatusById(sessionId)).thenReturn(Optional.of(MissionSessionStatus.COMPLETED));
+        when(sessionRepository.findByIdForUpdate(sessionId))
+                .thenReturn(Optional.of(session));
+
+        when(memberRepository.findBySessionIdAndUserId(sessionId, userId))
+                .thenReturn(Optional.of(member));
+
+        when(puzzleRepository.findById(puzzleId))
+                .thenReturn(Optional.of(puzzle));
+
+        when(missionNodeRepository.findById(nodeId))
+                .thenReturn(Optional.of(node));
+
+        when(sessionRepository.findStatusById(sessionId))
+                .thenReturn(Optional.of(MissionSessionStatus.COMPLETED));
 
         SessionException exception = assertThrows(
                 SessionException.class,
@@ -403,25 +505,33 @@ class PuzzleServiceTest {
         );
 
         assertEquals(SessionException.Reason.SESSION_NOT_ACTIVE, exception.getReason());
+
         verify(progressRepository, never()).save(any());
         verify(missionSessionService, never()).completeSession(any());
     }
 
     @Test
     void correctAnswerSolvesPuzzleAndSavesProgressForSession() {
-        givenPlayerInPuzzleRoom(puzzle(false));
-        when(progressRepository.findBySessionIdAndPuzzleId(sessionId, puzzleId)).thenReturn(Optional.empty());
+        givenPlayerInPuzzleRoomForAnswer(puzzle(false));
 
-        PuzzleAnswerResponse response = service.submitAnswer(sessionId, puzzleId, "Athens", userId);
+        when(progressRepository.findBySessionIdAndPuzzleId(sessionId, puzzleId))
+                .thenReturn(Optional.empty());
+
+        PuzzleAnswerResponse response =
+                service.submitAnswer(sessionId, puzzleId, "Athens", userId);
 
         assertTrue(response.correct());
         assertTrue(response.solved());
         assertFalse(response.missionCompleted());
         assertEquals(1, response.attemptsUsed());
 
-        ArgumentCaptor<SessionPuzzleProgress> captor = ArgumentCaptor.forClass(SessionPuzzleProgress.class);
+        ArgumentCaptor<SessionPuzzleProgress> captor =
+                ArgumentCaptor.forClass(SessionPuzzleProgress.class);
+
         verify(progressRepository).save(captor.capture());
+
         SessionPuzzleProgress saved = captor.getValue();
+
         assertEquals(sessionId, saved.getSessionId());
         assertEquals(puzzleId, saved.getPuzzleId());
         assertTrue(saved.isSolved());
@@ -434,17 +544,23 @@ class PuzzleServiceTest {
 
     @Test
     void wrongAnswerIsNotSolvedButCountsAsAttempt() {
-        givenPlayerInPuzzleRoom(puzzle(false));
-        when(progressRepository.findBySessionIdAndPuzzleId(sessionId, puzzleId)).thenReturn(Optional.empty());
+        givenPlayerInPuzzleRoomForAnswer(puzzle(false));
 
-        PuzzleAnswerResponse response = service.submitAnswer(sessionId, puzzleId, "Thessaloniki", userId);
+        when(progressRepository.findBySessionIdAndPuzzleId(sessionId, puzzleId))
+                .thenReturn(Optional.empty());
+
+        PuzzleAnswerResponse response =
+                service.submitAnswer(sessionId, puzzleId, "Thessaloniki", userId);
 
         assertFalse(response.correct());
         assertFalse(response.solved());
         assertEquals(1, response.attemptsUsed());
 
-        ArgumentCaptor<SessionPuzzleProgress> captor = ArgumentCaptor.forClass(SessionPuzzleProgress.class);
+        ArgumentCaptor<SessionPuzzleProgress> captor =
+                ArgumentCaptor.forClass(SessionPuzzleProgress.class);
+
         verify(progressRepository).save(captor.capture());
+
         assertFalse(captor.getValue().isSolved());
         assertNull(captor.getValue().getSolvedByUserId());
 
@@ -462,39 +578,54 @@ class PuzzleServiceTest {
 
     @Test
     void solvingFinalPuzzleCompletesMission() {
-        givenPlayerInPuzzleRoom(puzzle(true));
-        when(progressRepository.findBySessionIdAndPuzzleId(sessionId, puzzleId)).thenReturn(Optional.empty());
+        givenPlayerInPuzzleRoomForAnswer(puzzle(true));
 
-        PuzzleAnswerResponse response = service.submitAnswer(sessionId, puzzleId, "athens", userId);
+        when(progressRepository.findBySessionIdAndPuzzleId(sessionId, puzzleId))
+                .thenReturn(Optional.empty());
+
+        PuzzleAnswerResponse response =
+                service.submitAnswer(sessionId, puzzleId, "athens", userId);
 
         assertTrue(response.correct());
         assertTrue(response.missionCompleted());
+
         verify(missionSessionService).completeSession(session);
     }
 
     @Test
     void wrongAnswerOnFinalPuzzleDoesNotCompleteMission() {
-        givenPlayerInPuzzleRoom(puzzle(true));
-        when(progressRepository.findBySessionIdAndPuzzleId(sessionId, puzzleId)).thenReturn(Optional.empty());
+        givenPlayerInPuzzleRoomForAnswer(puzzle(true));
 
-        PuzzleAnswerResponse response = service.submitAnswer(sessionId, puzzleId, "Sparta", userId);
+        when(progressRepository.findBySessionIdAndPuzzleId(sessionId, puzzleId))
+                .thenReturn(Optional.empty());
+
+        PuzzleAnswerResponse response =
+                service.submitAnswer(sessionId, puzzleId, "Sparta", userId);
 
         assertFalse(response.missionCompleted());
+
         verify(missionSessionService, never()).completeSession(any());
     }
 
     @Test
     void alreadySolvedPuzzleIsNotCountedAgain() {
-        givenPlayerInPuzzleRoom(puzzle(true));
-        SessionPuzzleProgress solved = new SessionPuzzleProgress(sessionId, puzzleId);
+        givenPlayerInPuzzleRoomForAnswer(puzzle(true));
+
+        SessionPuzzleProgress solved =
+                new SessionPuzzleProgress(sessionId, puzzleId);
+
         solved.recordAttempt();
         solved.markSolved(userId);
-        when(progressRepository.findBySessionIdAndPuzzleId(sessionId, puzzleId)).thenReturn(Optional.of(solved));
 
-        PuzzleAnswerResponse response = service.submitAnswer(sessionId, puzzleId, "anything", userId);
+        when(progressRepository.findBySessionIdAndPuzzleId(sessionId, puzzleId))
+                .thenReturn(Optional.of(solved));
+
+        PuzzleAnswerResponse response =
+                service.submitAnswer(sessionId, puzzleId, "anything", userId);
 
         assertTrue(response.solved());
         assertEquals(1, response.attemptsUsed());
+
         verify(progressRepository, never()).save(any());
         verify(missionSessionService, never()).completeSession(any());
     }
@@ -502,7 +633,8 @@ class PuzzleServiceTest {
     @Test
     void playerInAnotherRoomCannotAnswer() {
         member.setCurrentNodeId(UUID.randomUUID());
-        givenPlayerInPuzzleRoom(puzzle(false));
+
+        givenPlayerInPuzzleRoomForAnswer(puzzle(false));
 
         SessionException exception = assertThrows(
                 SessionException.class,
@@ -510,13 +642,16 @@ class PuzzleServiceTest {
         );
 
         assertEquals(SessionException.Reason.NOT_IN_PUZZLE_ROOM, exception.getReason());
+
         verify(progressRepository, never()).save(any());
     }
 
     @Test
     void cannotAnswerInInactiveSession() {
         session.setStatus(MissionSessionStatus.COMPLETED);
-        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
+
+        when(sessionRepository.findByIdForUpdate(sessionId))
+                .thenReturn(Optional.of(session));
 
         SessionException exception = assertThrows(
                 SessionException.class,
@@ -524,6 +659,7 @@ class PuzzleServiceTest {
         );
 
         assertEquals(SessionException.Reason.SESSION_NOT_ACTIVE, exception.getReason());
+
         verifyNoInteractions(progressRepository, missionSessionService);
     }
 
@@ -533,10 +669,17 @@ class PuzzleServiceTest {
         otherMissionNode.setId(nodeId);
         otherMissionNode.setMissionVersionId(UUID.randomUUID());
 
-        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
-        when(memberRepository.findBySessionIdAndUserId(sessionId, userId)).thenReturn(Optional.of(member));
-        when(puzzleRepository.findById(puzzleId)).thenReturn(Optional.of(puzzle(false)));
-        when(missionNodeRepository.findById(nodeId)).thenReturn(Optional.of(otherMissionNode));
+        when(sessionRepository.findByIdForUpdate(sessionId))
+                .thenReturn(Optional.of(session));
+
+        when(memberRepository.findBySessionIdAndUserId(sessionId, userId))
+                .thenReturn(Optional.of(member));
+
+        when(puzzleRepository.findById(puzzleId))
+                .thenReturn(Optional.of(puzzle(false)));
+
+        when(missionNodeRepository.findById(nodeId))
+                .thenReturn(Optional.of(otherMissionNode));
 
         SessionException exception = assertThrows(
                 SessionException.class,
@@ -548,8 +691,11 @@ class PuzzleServiceTest {
 
     @Test
     void nonMemberCannotAnswer() {
-        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
-        when(memberRepository.findBySessionIdAndUserId(sessionId, userId)).thenReturn(Optional.empty());
+        when(sessionRepository.findByIdForUpdate(sessionId))
+                .thenReturn(Optional.of(session));
+
+        when(memberRepository.findBySessionIdAndUserId(sessionId, userId))
+                .thenReturn(Optional.empty());
 
         SessionException exception = assertThrows(
                 SessionException.class,
@@ -562,21 +708,35 @@ class PuzzleServiceTest {
     @Test
     void playerSeesPuzzlesOfCurrentRoomWithSessionProgress() {
         Puzzle puzzle = puzzle(false);
-        SessionPuzzleProgress progress = new SessionPuzzleProgress(sessionId, puzzleId);
+
+        SessionPuzzleProgress progress =
+                new SessionPuzzleProgress(sessionId, puzzleId);
+
         progress.recordAttempt();
         progress.recordAttempt();
 
-        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
-        when(memberRepository.findBySessionIdAndUserId(sessionId, userId)).thenReturn(Optional.of(member));
-        when(missionNodeRepository.findById(nodeId)).thenReturn(Optional.of(node));
-        when(puzzleRepository.findByNodeId(nodeId)).thenReturn(List.of(puzzle));
+        when(sessionRepository.findById(sessionId))
+                .thenReturn(Optional.of(session));
+
+        when(memberRepository.findBySessionIdAndUserId(sessionId, userId))
+                .thenReturn(Optional.of(member));
+
+        when(missionNodeRepository.findById(nodeId))
+                .thenReturn(Optional.of(node));
+
+        when(puzzleRepository.findByNodeId(nodeId))
+                .thenReturn(List.of(puzzle));
+
         when(progressRepository.findBySessionIdAndPuzzleIdIn(sessionId, List.of(puzzleId)))
                 .thenReturn(List.of(progress));
 
-        List<PuzzleResponse> puzzles = service.getPuzzlesForNode(sessionId, nodeId, userId);
+        List<PuzzleResponse> puzzles =
+                service.getPuzzlesForNode(sessionId, nodeId, userId);
 
         assertEquals(1, puzzles.size());
+
         PuzzleResponse response = puzzles.get(0);
+
         assertEquals(puzzleId, response.id());
         assertEquals("What is the capital of Greece?", response.question());
         assertFalse(response.solved());
@@ -587,9 +747,14 @@ class PuzzleServiceTest {
     void playerCannotSeePuzzlesOfAnotherRoom() {
         member.setCurrentNodeId(UUID.randomUUID());
 
-        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
-        when(memberRepository.findBySessionIdAndUserId(sessionId, userId)).thenReturn(Optional.of(member));
-        when(missionNodeRepository.findById(nodeId)).thenReturn(Optional.of(node));
+        when(sessionRepository.findById(sessionId))
+                .thenReturn(Optional.of(session));
+
+        when(memberRepository.findBySessionIdAndUserId(sessionId, userId))
+                .thenReturn(Optional.of(member));
+
+        when(missionNodeRepository.findById(nodeId))
+                .thenReturn(Optional.of(node));
 
         SessionException exception = assertThrows(
                 SessionException.class,
@@ -597,6 +762,7 @@ class PuzzleServiceTest {
         );
 
         assertEquals(SessionException.Reason.NOT_IN_PUZZLE_ROOM, exception.getReason());
+
         verifyNoInteractions(puzzleRepository);
     }
 
@@ -610,10 +776,10 @@ class PuzzleServiceTest {
         assertEquals(SessionException.Reason.MISSING_CURRENT_USER, exception.getReason());
     }
 
-
     @Test
     void searchExternalPuzzleUsesConfiguredWikidataSource() {
         Puzzle puzzle = externalPuzzle();
+
         givenPlayerInPuzzleRoom(puzzle);
 
         List<PuzzleSearchResult> results = List.of(
@@ -689,6 +855,7 @@ class PuzzleServiceTest {
         assertEquals("The Hobbit", response.query());
         assertEquals(1, response.results().size());
         assertEquals("The Hobbit", response.results().get(0).title());
+
         assertEquals(
                 "J. R. R. Tolkien",
                 response.results().get(0).authors().get(0)
@@ -705,6 +872,7 @@ class PuzzleServiceTest {
     @Test
     void searchExternalPuzzleReturnsEmptyResults() {
         Puzzle puzzle = externalPuzzle();
+
         givenPlayerInPuzzleRoom(puzzle);
 
         when(externalPuzzleSearchDelegate.search(
@@ -728,6 +896,7 @@ class PuzzleServiceTest {
     @Test
     void cannotSearchQuestionPuzzle() {
         Puzzle puzzle = puzzle(false);
+
         givenPlayerInPuzzleRoom(puzzle);
 
         ResponseStatusException exception = assertThrows(
@@ -748,6 +917,7 @@ class PuzzleServiceTest {
     @Test
     void blankSearchQueryIsRejected() {
         Puzzle puzzle = externalPuzzle();
+
         givenPlayerInPuzzleRoom(puzzle);
 
         ResponseStatusException exception = assertThrows(
@@ -768,6 +938,7 @@ class PuzzleServiceTest {
     @Test
     void searchQueryLongerThan255CharactersIsRejected() {
         Puzzle puzzle = externalPuzzle();
+
         givenPlayerInPuzzleRoom(puzzle);
 
         String query = "a".repeat(256);
@@ -790,6 +961,7 @@ class PuzzleServiceTest {
     @Test
     void playerInAnotherRoomCannotSearchExternalPuzzle() {
         Puzzle puzzle = externalPuzzle();
+
         givenPlayerInPuzzleRoom(puzzle);
 
         member.setCurrentNodeId(UUID.randomUUID());
@@ -815,6 +987,7 @@ class PuzzleServiceTest {
     @Test
     void puzzleOfAnotherMissionCannotBeSearched() {
         Puzzle puzzle = externalPuzzle();
+
         givenPlayerInPuzzleRoom(puzzle);
 
         node.setMissionVersionId(UUID.randomUUID());
@@ -891,6 +1064,7 @@ class PuzzleServiceTest {
     @Test
     void temporarySearchFailureDoesNotConsumePuzzleAttempt() {
         Puzzle puzzle = externalPuzzle();
+
         givenPlayerInPuzzleRoom(puzzle);
 
         when(externalPuzzleSearchDelegate.search(
@@ -912,10 +1086,10 @@ class PuzzleServiceTest {
         );
 
         verifyNoInteractions(progressRepository);
+
         verify(externalPuzzleSearchDelegate).search(
                 ExternalSource.WIKIDATA,
                 "Douglas Adams"
         );
     }
-
 }

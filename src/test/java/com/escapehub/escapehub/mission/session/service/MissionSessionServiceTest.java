@@ -288,7 +288,7 @@ class MissionSessionServiceTest {
 
         SessionMember member = new SessionMember(sessionId, userId);
 
-        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
+        when(sessionRepository.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
         when(memberRepository.findBySessionId(sessionId)).thenReturn(List.of(member));
 
         MissionSession abandoned = service.abandonSession(sessionId, userId);
@@ -307,7 +307,7 @@ class MissionSessionServiceTest {
         MissionSession session = new MissionSession(missionVersionId, SessionMode.SOLO, null, userId);
         session.setId(sessionId);
 
-        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
+        when(sessionRepository.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
 
         SessionException exception = assertThrows(
                 SessionException.class,
@@ -325,7 +325,7 @@ class MissionSessionServiceTest {
         session.setId(sessionId);
         session.setStatus(MissionSessionStatus.ABANDONED);
 
-        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
+        when(sessionRepository.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
 
         SessionException exception = assertThrows(
                 SessionException.class,

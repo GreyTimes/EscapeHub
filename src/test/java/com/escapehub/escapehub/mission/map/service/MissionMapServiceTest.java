@@ -226,7 +226,7 @@ class MissionMapServiceTest {
         MissionNode targetNode = createNode(targetNodeId, "library", "Library", 300, 150, false);
         NodeConnection connection = createConnection(startNodeId, targetNodeId);
 
-        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
+        when(sessionRepository.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
         when(memberRepository.findBySessionIdAndUserId(sessionId, userId)).thenReturn(Optional.of(member));
         when(missionNodeRepository.findById(targetNodeId)).thenReturn(Optional.of(targetNode));
         when(nodeConnectionRepository.existsBySourceNodeIdAndTargetNodeId(startNodeId, targetNodeId))
@@ -269,7 +269,7 @@ class MissionMapServiceTest {
         MissionNode startNode = createNode(startNodeId, "entry", "Entry Hall", 100, 100, true);
         MissionNode targetNode = createNode(targetNodeId, "library", "Library", 300, 150, false);
 
-        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
+        when(sessionRepository.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
         when(memberRepository.findBySessionIdAndUserId(sessionId, userId)).thenReturn(Optional.of(member));
         when(missionNodeRepository.findById(targetNodeId)).thenReturn(Optional.of(targetNode));
         when(nodeConnectionRepository.existsBySourceNodeIdAndTargetNodeId(startNodeId, targetNodeId))
@@ -315,7 +315,7 @@ class MissionMapServiceTest {
         MissionNode libraryNode = createNode(libraryNodeId, "library", "Library", 300, 150, false);
         NodeConnection connection = createConnection(startNodeId, libraryNodeId);
 
-        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
+        when(sessionRepository.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
         when(memberRepository.findBySessionIdAndUserId(sessionId, userId)).thenReturn(Optional.of(member));
         when(missionNodeRepository.findById(startNodeId)).thenReturn(Optional.of(startNode));
         when(nodeConnectionRepository.existsBySourceNodeIdAndTargetNodeId(libraryNodeId, startNodeId))
@@ -350,7 +350,7 @@ class MissionMapServiceTest {
 
         MissionNode farNode = createNode(farNodeId, "vault", "Secret Vault", 500, 400, false);
 
-        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
+        when(sessionRepository.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
         when(memberRepository.findBySessionIdAndUserId(sessionId, userId)).thenReturn(Optional.of(member));
         when(missionNodeRepository.findById(farNodeId)).thenReturn(Optional.of(farNode));
         when(nodeConnectionRepository.existsBySourceNodeIdAndTargetNodeId(startNodeId, farNodeId))
@@ -383,7 +383,7 @@ class MissionMapServiceTest {
         otherMissionNode.setId(otherMissionNodeId);
         otherMissionNode.setMissionVersionId(UUID.randomUUID());
 
-        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
+        when(sessionRepository.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
         when(memberRepository.findBySessionIdAndUserId(sessionId, userId)).thenReturn(Optional.of(member));
         when(missionNodeRepository.findById(otherMissionNodeId)).thenReturn(Optional.of(otherMissionNode));
 
@@ -403,7 +403,7 @@ class MissionMapServiceTest {
         session.setId(sessionId);
         session.setStatus(MissionSessionStatus.ABANDONED);
 
-        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
+        when(sessionRepository.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
 
         SessionException exception = assertThrows(
                 SessionException.class,
@@ -426,7 +426,7 @@ class MissionMapServiceTest {
 
         MissionNode lockedNode = createNode(lockedNodeId, "library", "Old Library", 20, 52, false);
 
-        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
+        when(sessionRepository.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
         when(memberRepository.findBySessionIdAndUserId(sessionId, userId)).thenReturn(Optional.of(member));
         when(missionNodeRepository.findById(lockedNodeId)).thenReturn(Optional.of(lockedNode));
         when(nodeConnectionRepository.existsBySourceNodeIdAndTargetNodeId(startNodeId, lockedNodeId))
