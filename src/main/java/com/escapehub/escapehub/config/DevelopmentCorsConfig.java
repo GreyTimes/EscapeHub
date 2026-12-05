@@ -15,8 +15,8 @@ public class DevelopmentCorsConfig {
 
     @Bean
     public WebMvcConfigurer developmentCorsConfigurer(
-            @Value("${app.cors.allowed-origins}") String allowedOrigins) {
-
+            @Value("${app.cors.allowed-origins}") String allowedOrigins
+    ) {
         String[] origins = Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim)
                 .filter(origin -> !origin.isEmpty())
@@ -37,8 +37,14 @@ public class DevelopmentCorsConfig {
                                 "DELETE",
                                 "OPTIONS"
                         )
-                        .allowedHeaders("*")
-                        .allowCredentials(false)
+                        .allowedHeaders(
+                                "Accept",
+                                "Content-Type",
+                                "Authorization",
+                                "X-XSRF-TOKEN",
+                                "X-Dev-User-Id"
+                        )
+                        .allowCredentials(true)
                         .maxAge(3600);
             }
         };

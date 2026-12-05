@@ -7,6 +7,7 @@ import com.escapehub.escapehub.config.DevelopmentCurrentUserFilter;
 import com.escapehub.escapehub.user.entity.User;
 import com.escapehub.escapehub.user.repository.UserRepository;
 import com.jayway.jsonpath.JsonPath;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,7 +17,10 @@ import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.ObjectMapper;
 
@@ -33,6 +37,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @ActiveProfiles("test")
 class AuthSecurityIntegrationTest {
+
+    private static final String SESSION_COOKIE = "ESCAPEHUB_SESSION";
+    private static final String CSRF_COOKIE = "XSRF-TOKEN";
+    private static final String CSRF_HEADER = "X-XSRF-TOKEN";
 
     @Autowired
     private WebApplicationContext webApplicationContext;
@@ -62,44 +70,79 @@ class AuthSecurityIntegrationTest {
     }
 
     @Test
-    void registerCreatesAccountHashesPasswordAndReturnsToken() throws Exception {
+    void registerCreatesAccountHashesPasswordAndIssuesHttpOnlyCookie() throws Exception {
         String suffix = uniqueSuffix();
         String username = "user_" + suffix;
         String email = "user_" + suffix + "@example.com";
         String rawPassword = "MySecretPassword1!";
 
-        String responseBody = mockMvc.perform(post("/api/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "username", username,
-                                "email", email,
-                                "password", rawPassword,
-                                "displayName", "Player " + suffix
-                        ))))
+        MvcResult result = mockMvc.perform(withCsrf(
+                        post("/api/v1/auth/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of(
+                                        "username", username,
+                                        "email", email,
+                                        "password", rawPassword,
+                                        "displayName", "Player " + suffix
+                                )))
+                ))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.accessToken").isNotEmpty())
-                .andExpect(jsonPath("$.tokenType").value("Bearer"))
+                .andExpect(jsonPath("$.accessToken").doesNotExist())
+                .andExpect(jsonPath("$.tokenType").doesNotExist())
                 .andExpect(jsonPath("$.expiresAt").isNotEmpty())
                 .andExpect(jsonPath("$.user.username").value(username))
                 .andExpect(jsonPath("$.user.email").value(email))
                 .andExpect(jsonPath("$.user.role").value("PLAYER"))
                 .andExpect(jsonPath("$.user.password").doesNotExist())
                 .andExpect(jsonPath("$.user.passwordHash").doesNotExist())
-                .andReturn()
-                .getResponse()
-                .getContentAsString();
+                .andReturn();
 
-        String token = JsonPath.read(responseBody, "$.accessToken");
-        UUID userId = UUID.fromString(JsonPath.read(responseBody, "$.user.id"));
+        String responseBody = result.getResponse().getContentAsString();
+
+        UUID userId = UUID.fromString(
+                JsonPath.read(responseBody, "$.user.id")
+        );
+
+        String rawToken = readCookieValue(
+                result.getResponse(),
+                SESSION_COOKIE
+        );
+
+        String sessionCookieHeader = findSetCookie(
+                result.getResponse(),
+                SESSION_COOKIE
+        );
+
+        assertTrue(
+                sessionCookieHeader.toLowerCase().contains("httponly"),
+                "Authentication cookie must be HttpOnly."
+        );
+
+        assertTrue(
+                sessionCookieHeader.contains("Path=/api"),
+                "Authentication cookie must use the API path."
+        );
+
+        assertFalse(
+                responseBody.contains(rawToken),
+                "Raw authentication token must not appear in the response body."
+        );
 
         User storedUser = userRepository.findById(userId).orElseThrow();
-        assertNotEquals(rawPassword, storedUser.getPasswordHash());
-        assertTrue(passwordEncoder.matches(rawPassword, storedUser.getPasswordHash()));
 
-        String expectedTokenHash = tokenService.hashToken(token);
-        AuthSession storedSession = authSessionRepository.findByTokenHash(expectedTokenHash).orElseThrow();
+        assertNotEquals(rawPassword, storedUser.getPasswordHash());
+        assertTrue(
+                passwordEncoder.matches(rawPassword, storedUser.getPasswordHash())
+        );
+
+        String expectedTokenHash = tokenService.hashToken(rawToken);
+
+        AuthSession storedSession = authSessionRepository
+                .findByTokenHash(expectedTokenHash)
+                .orElseThrow();
+
         assertEquals(userId, storedSession.getUserId());
-        assertNotEquals(token, storedSession.getTokenHash());
+        assertNotEquals(rawToken, storedSession.getTokenHash());
         assertNull(storedSession.getRevokedAt());
     }
 
@@ -111,39 +154,45 @@ class AuthSecurityIntegrationTest {
 
         registerUser(username, email, "StrongPass123!", "Original User");
 
-        mockMvc.perform(post("/api/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "username", username.toUpperCase(),
-                                "email", "other_" + suffix + "@example.com",
-                                "password", "StrongPass123!",
-                                "displayName", "Duplicate Username"
-                        ))))
+        mockMvc.perform(withCsrf(
+                        post("/api/v1/auth/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of(
+                                        "username", username.toUpperCase(),
+                                        "email", "other_" + suffix + "@example.com",
+                                        "password", "StrongPass123!",
+                                        "displayName", "Duplicate Username"
+                                )))
+                ))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").exists());
 
-        mockMvc.perform(post("/api/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "username", "other_" + suffix,
-                                "email", email.toUpperCase(),
-                                "password", "StrongPass123!",
-                                "displayName", "Duplicate Email"
-                        ))))
+        mockMvc.perform(withCsrf(
+                        post("/api/v1/auth/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of(
+                                        "username", "other_" + suffix,
+                                        "email", email.toUpperCase(),
+                                        "password", "StrongPass123!",
+                                        "displayName", "Duplicate Email"
+                                )))
+                ))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").exists());
     }
 
     @Test
     void registerValidatesRequestFields() throws Exception {
-        mockMvc.perform(post("/api/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "username", "ab",
-                                "email", "not-an-email",
-                                "password", "short",
-                                "displayName", "A"
-                        ))))
+        mockMvc.perform(withCsrf(
+                        post("/api/v1/auth/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of(
+                                        "username", "ab",
+                                        "email", "not-an-email",
+                                        "password", "short",
+                                        "displayName", "A"
+                                )))
+                ))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").exists());
     }
@@ -155,45 +204,96 @@ class AuthSecurityIntegrationTest {
         String email = "login_" + suffix + "@example.com";
         String password = "ValidPassword123!";
 
-        RegisteredUser user = registerUser(username, email, password, "Login User");
+        RegisteredUser user = registerUser(
+                username,
+                email,
+                password,
+                "Login User"
+        );
 
-        mockMvc.perform(post("/api/v1/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "identifier", email,
-                                "password", password
-                        ))))
+        MvcResult emailLogin = mockMvc.perform(withCsrf(
+                        post("/api/v1/auth/login")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of(
+                                        "identifier", email,
+                                        "password", password
+                                )))
+                ))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.accessToken").isNotEmpty())
-                .andExpect(jsonPath("$.user.id").value(user.id().toString()));
+                .andExpect(jsonPath("$.accessToken").doesNotExist())
+                .andExpect(jsonPath("$.user.id").value(user.id().toString()))
+                .andReturn();
 
-        mockMvc.perform(post("/api/v1/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "identifier", username,
-                                "password", password
-                        ))))
+        assertNotNull(readCookieValue(
+                emailLogin.getResponse(),
+                SESSION_COOKIE
+        ));
+
+        MvcResult usernameLogin = mockMvc.perform(withCsrf(
+                        post("/api/v1/auth/login")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of(
+                                        "identifier", username,
+                                        "password", password
+                                )))
+                ))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.accessToken").isNotEmpty())
-                .andExpect(jsonPath("$.user.id").value(user.id().toString()));
+                .andExpect(jsonPath("$.accessToken").doesNotExist())
+                .andExpect(jsonPath("$.user.id").value(user.id().toString()))
+                .andReturn();
 
-        mockMvc.perform(post("/api/v1/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "identifier", email,
-                                "password", "WrongPassword123!"
-                        ))))
+        assertNotNull(readCookieValue(
+                usernameLogin.getResponse(),
+                SESSION_COOKIE
+        ));
+
+        mockMvc.perform(withCsrf(
+                        post("/api/v1/auth/login")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of(
+                                        "identifier", email,
+                                        "password", "WrongPassword123!"
+                                )))
+                ))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").exists());
 
-        mockMvc.perform(post("/api/v1/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "identifier", "unknown_" + suffix + "@example.com",
-                                "password", password
-                        ))))
+        mockMvc.perform(withCsrf(
+                        post("/api/v1/auth/login")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of(
+                                        "identifier", "unknown_" + suffix + "@example.com",
+                                        "password", password
+                                )))
+                ))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").exists());
+    }
+
+    @Test
+    void csrfProtectionRejectsMissingAndInvalidTokens() throws Exception {
+        String suffix = uniqueSuffix();
+
+        String requestBody = objectMapper.writeValueAsString(Map.of(
+                "username", "csrf_" + suffix,
+                "email", "csrf_" + suffix + "@example.com",
+                "password", "StrongPass123!",
+                "displayName", "CSRF Player"
+        ));
+
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isForbidden());
+
+        String csrfToken = fetchCsrfToken();
+
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .cookie(new Cookie(CSRF_COOKIE, csrfToken))
+                        .header(CSRF_HEADER, "invalid-csrf-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -204,6 +304,9 @@ class AuthSecurityIntegrationTest {
         mockMvc.perform(get("/api/v1/missions"))
                 .andExpect(status().isOk());
 
+        mockMvc.perform(get("/api/v1/csrf"))
+                .andExpect(status().isOk());
+
         mockMvc.perform(get("/api/v1/auth/me"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value("Authentication is required."));
@@ -211,9 +314,11 @@ class AuthSecurityIntegrationTest {
         mockMvc.perform(get("/api/v1/sessions/active"))
                 .andExpect(status().isUnauthorized());
 
-        mockMvc.perform(post("/api/v1/teams")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Unauthorized Team\"}"))
+        mockMvc.perform(withCsrf(
+                        post("/api/v1/teams")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"Unauthorized Team\"}")
+                ))
                 .andExpect(status().isUnauthorized());
 
         mockMvc.perform(get("/api/v1/auth/me")
@@ -222,8 +327,9 @@ class AuthSecurityIntegrationTest {
     }
 
     @Test
-    void authenticatedRequestsAccessMeAndProtectedEndpoints() throws Exception {
+    void authenticatedCookieRequestsAccessMeAndProtectedEndpoints() throws Exception {
         String suffix = uniqueSuffix();
+
         RegisteredUser user = registerUser(
                 "auth_" + suffix,
                 "auth_" + suffix + "@example.com",
@@ -231,21 +337,35 @@ class AuthSecurityIntegrationTest {
                 "Auth Player"
         );
 
-        mockMvc.perform(get("/api/v1/auth/me")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + user.token()))
+        mockMvc.perform(withSession(
+                        get("/api/v1/auth/me"),
+                        user
+                ))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(user.id().toString()))
                 .andExpect(jsonPath("$.username").value("auth_" + suffix))
                 .andExpect(jsonPath("$.displayName").value("Auth Player"));
 
-        mockMvc.perform(get("/api/v1/sessions/active")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + user.token()))
+        mockMvc.perform(withSession(
+                        get("/api/v1/sessions/active"),
+                        user
+                ))
                 .andExpect(status().isNoContent());
+
+        // The existing bearer-token mechanism remains supported.
+        mockMvc.perform(get("/api/v1/auth/me")
+                        .header(
+                                HttpHeaders.AUTHORIZATION,
+                                "Bearer " + user.token()
+                        ))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(user.id().toString()));
     }
 
     @Test
-    void logoutRevokesSessionAndRejectsSubsequentRequestsWithSameToken() throws Exception {
+    void logoutRevokesSessionClearsCookieAndRejectsSubsequentRequests() throws Exception {
         String suffix = uniqueSuffix();
+
         RegisteredUser user = registerUser(
                 "logout_" + suffix,
                 "logout_" + suffix + "@example.com",
@@ -253,21 +373,43 @@ class AuthSecurityIntegrationTest {
                 "Logout Player"
         );
 
-        mockMvc.perform(post("/api/v1/auth/logout")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + user.token()))
-                .andExpect(status().isNoContent());
+        MvcResult logoutResult = mockMvc.perform(withSessionAndCsrf(
+                        post("/api/v1/auth/logout"),
+                        user
+                ))
+                .andExpect(status().isNoContent())
+                .andReturn();
+
+        String clearedCookie = findSetCookie(
+                logoutResult.getResponse(),
+                SESSION_COOKIE
+        );
+
+        assertTrue(
+                clearedCookie.toLowerCase().contains("httponly")
+        );
+
+        assertTrue(
+                clearedCookie.toLowerCase().contains("max-age=0"),
+                "Logout must expire the authentication cookie."
+        );
 
         AuthSession revokedSession = authSessionRepository
                 .findByTokenHash(tokenService.hashToken(user.token()))
                 .orElseThrow();
+
         assertNotNull(revokedSession.getRevokedAt());
 
-        mockMvc.perform(get("/api/v1/auth/me")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + user.token()))
+        mockMvc.perform(withSession(
+                        get("/api/v1/auth/me"),
+                        user
+                ))
                 .andExpect(status().isUnauthorized());
 
-        mockMvc.perform(get("/api/v1/sessions/active")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + user.token()))
+        mockMvc.perform(withSession(
+                        get("/api/v1/sessions/active"),
+                        user
+                ))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -282,6 +424,7 @@ class AuthSecurityIntegrationTest {
                 "StrongPass123!",
                 "Alice"
         );
+
         RegisteredUser userB = registerUser(
                 "bob_" + suffixB,
                 "bob_" + suffixB + "@example.com",
@@ -291,24 +434,37 @@ class AuthSecurityIntegrationTest {
 
         // X-Dev-User-Id must not authenticate requests outside the dev profile.
         mockMvc.perform(get("/api/v1/sessions/active")
-                        .header(DevelopmentCurrentUserFilter.HEADER_NAME, userB.id().toString()))
+                        .header(
+                                DevelopmentCurrentUserFilter.HEADER_NAME,
+                                userB.id().toString()
+                        ))
                 .andExpect(status().isUnauthorized());
 
-        // Sending another user's ID in headers or query params must not override the authenticated principal.
-        mockMvc.perform(get("/api/v1/auth/me")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + userA.token())
-                        .header(DevelopmentCurrentUserFilter.HEADER_NAME, userB.id().toString())
-                        .queryParam("userId", userB.id().toString()))
+        // The real authentication cookie must take precedence over a spoofed user ID.
+        mockMvc.perform(withSession(
+                        get("/api/v1/auth/me")
+                                .header(
+                                        DevelopmentCurrentUserFilter.HEADER_NAME,
+                                        userB.id().toString()
+                                )
+                                .queryParam("userId", userB.id().toString()),
+                        userA
+                ))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(userA.id().toString()));
 
-        mockMvc.perform(post("/api/v1/teams")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + userA.token())
-                        .header(DevelopmentCurrentUserFilter.HEADER_NAME, userB.id().toString())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "name", "Team Alice " + suffixA
-                        ))))
+        mockMvc.perform(withSessionAndCsrf(
+                        post("/api/v1/teams")
+                                .header(
+                                        DevelopmentCurrentUserFilter.HEADER_NAME,
+                                        userB.id().toString()
+                                )
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of(
+                                        "name", "Team Alice " + suffixA
+                                ))),
+                        userA
+                ))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.leaderUserId").value(userA.id().toString()));
     }
@@ -319,27 +475,111 @@ class AuthSecurityIntegrationTest {
             String password,
             String displayName
     ) throws Exception {
-        String body = mockMvc.perform(post("/api/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "username", username,
-                                "email", email,
-                                "password", password,
-                                "displayName", displayName
-                        ))))
+
+        MvcResult result = mockMvc.perform(withCsrf(
+                        post("/api/v1/auth/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of(
+                                        "username", username,
+                                        "email", email,
+                                        "password", password,
+                                        "displayName", displayName
+                                )))
+                ))
                 .andExpect(status().isCreated())
-                .andReturn()
-                .getResponse()
-                .getContentAsString();
+                .andReturn();
+
+        String responseBody = result.getResponse().getContentAsString();
 
         return new RegisteredUser(
-                UUID.fromString(JsonPath.read(body, "$.user.id")),
-                JsonPath.read(body, "$.accessToken")
+                UUID.fromString(JsonPath.read(responseBody, "$.user.id")),
+                readCookieValue(result.getResponse(), SESSION_COOKIE)
         );
     }
 
+    private MockHttpServletRequestBuilder withCsrf(
+            MockHttpServletRequestBuilder request
+    ) throws Exception {
+
+        String csrfToken = fetchCsrfToken();
+
+        return request
+                .cookie(new Cookie(CSRF_COOKIE, csrfToken))
+                .header(CSRF_HEADER, csrfToken);
+    }
+
+    private MockHttpServletRequestBuilder withSession(
+            MockHttpServletRequestBuilder request,
+            RegisteredUser user
+    ) {
+
+        return request.cookie(
+                new Cookie(SESSION_COOKIE, user.token())
+        );
+    }
+
+    private MockHttpServletRequestBuilder withSessionAndCsrf(
+            MockHttpServletRequestBuilder request,
+            RegisteredUser user
+    ) throws Exception {
+
+        String csrfToken = fetchCsrfToken();
+
+        return request
+                .cookie(
+                        new Cookie(CSRF_COOKIE, csrfToken),
+                        new Cookie(SESSION_COOKIE, user.token())
+                )
+                .header(CSRF_HEADER, csrfToken);
+    }
+
+    private String fetchCsrfToken() throws Exception {
+
+        MvcResult result = mockMvc.perform(get("/api/v1/csrf"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        return readCookieValue(
+                result.getResponse(),
+                CSRF_COOKIE
+        );
+    }
+
+    private String readCookieValue(
+            MockHttpServletResponse response,
+            String cookieName
+    ) {
+
+        return response.getHeaders(HttpHeaders.SET_COOKIE)
+                .stream()
+                .map(header -> header.split(";", 2)[0])
+                .filter(pair -> pair.startsWith(cookieName + "="))
+                .map(pair -> pair.substring(cookieName.length() + 1))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError(
+                        "Expected cookie '" + cookieName + "' was not issued."
+                ));
+    }
+
+    private String findSetCookie(
+            MockHttpServletResponse response,
+            String cookieName
+    ) {
+
+        return response.getHeaders(HttpHeaders.SET_COOKIE)
+                .stream()
+                .filter(header -> header.startsWith(cookieName + "="))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError(
+                        "Expected Set-Cookie header for '" + cookieName + "'."
+                ));
+    }
+
     private String uniqueSuffix() {
-        return UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        return UUID.randomUUID()
+                .toString()
+                .replace("-", "")
+                .substring(0, 8);
     }
 
     private record RegisteredUser(UUID id, String token) {

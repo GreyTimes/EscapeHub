@@ -63,6 +63,14 @@
     font-family: Inter, "Segoe UI", Arial, sans-serif;
 }
 
+.active-session__error p {
+    margin: 0;
+}
+
+.active-session__error p + p {
+    margin-top: 5px;
+}
+
 /* --------------------------------------------------
    SCENARIO HEADER
 -------------------------------------------------- */
@@ -2007,5 +2015,74 @@
 
     .inventory-slot {
         flex-basis: 88px;
+    }
+}
+
+/* --------------------------------------------------
+   AUTHENTICATED APPLICATION HEADER
+-------------------------------------------------- */
+
+.app-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+}
+
+.app-header__identity {
+    min-width: 0;
+}
+
+.app-header__actions {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.app-header__user {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+}
+
+.app-header__user-label {
+    color: var(--game-muted);
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+.app-header__user strong {
+    color: var(--game-text);
+    font-size: 11px;
+}
+
+.app-auth-error {
+    margin: 0 0 15px;
+    padding: 10px 12px;
+
+    border: 1px solid #825057;
+    border-radius: 8px;
+
+    background: var(--game-red-soft);
+    color: #f0b5b7;
+
+    font-size: 11px;
+}
+
+@media (max-width: 520px) {
+    .app-header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .app-header__actions {
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    .app-header__user {
+        align-items: flex-start;
     }
 }

@@ -1,9 +1,14 @@
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
-
 const DEV_USER_ID = import.meta.env.VITE_DEV_USER_ID;
 
-export class ApiError extends Error {
+const DEFAULT_CSRF_COOKIE = 'XSRF-TOKEN';
+const DEFAULT_CSRF_HEADER = 'X-XSRF-TOKEN';
 
+let csrfCookieName = DEFAULT_CSRF_COOKIE;
+let csrfHeaderName = DEFAULT_CSRF_HEADER;
+let csrfBootstrapPromise = null;
+
+export class ApiError extends Error {
     constructor(message, status, data) {
         super(message);
 
@@ -13,34 +18,177 @@ export class ApiError extends Error {
     }
 }
 
-export async function apiRequest(path, options = {}) {
-
+function getBaseUrl() {
     if (!API_BASE_URL) {
-        throw new Error(
-            'VITE_API_BASE_URL is not configured.'
+        throw new Error('VITE_API_BASE_URL is not configured.');
+    }
+
+    return API_BASE_URL.replace(/\/+$/, '');
+}
+
+function buildApiUrl(path) {
+    const normalizedPath = String(path).replace(/^\/+/, '');
+
+    return `${getBaseUrl()}/${normalizedPath}`;
+}
+
+function readCookie(name) {
+    if (typeof document === 'undefined') {
+        return null;
+    }
+
+    const prefix = `${name}=`;
+
+    const cookie = document.cookie
+        .split(';')
+        .map((value) => value.trim())
+        .find((value) => value.startsWith(prefix));
+
+    if (!cookie) {
+        return null;
+    }
+
+    return decodeURIComponent(cookie.substring(prefix.length));
+}
+
+async function parseResponse(response) {
+    if (response.status === 204) {
+        return null;
+    }
+
+    const contentType = response.headers.get('content-type') ?? '';
+
+    if (contentType.includes('application/json')) {
+        return response.json();
+    }
+
+    return response.text();
+}
+
+function getErrorMessage(data, status) {
+    if (
+        data &&
+        typeof data === 'object' &&
+        typeof data.message === 'string'
+    ) {
+        return data.message;
+    }
+
+    if (typeof data === 'string' && data.trim()) {
+        return data;
+    }
+
+    return `Request failed with status ${status}`;
+}
+
+/**
+ * Initializes the CSRF cookie through the backend.
+ *
+ * The authentication cookie is HTTP-only.
+ * The CSRF cookie is intentionally readable by JavaScript.
+ *
+ * Concurrent initialization requests share the same promise.
+ */
+async function bootstrapCsrfToken() {
+    const response = await fetch(buildApiUrl('/csrf'), {
+        method: 'GET',
+        credentials: 'include',
+        headers: {
+            Accept: 'application/json'
+        }
+    });
+
+    const data = await parseResponse(response);
+
+    if (!response.ok) {
+        throw new ApiError(
+            getErrorMessage(data, response.status),
+            response.status,
+            data
         );
     }
 
-    const baseUrl = API_BASE_URL.replace(/\/+$/, '');
+    csrfCookieName = data.cookieName || DEFAULT_CSRF_COOKIE;
+    csrfHeaderName = data.headerName || DEFAULT_CSRF_HEADER;
 
-    const normalizedPath = String(path).replace(/^\/+/, '');
+    const token = readCookie(csrfCookieName);
 
-    const url = `${baseUrl}/${normalizedPath}`;
+    if (!token) {
+        throw new Error(
+            'The backend did not issue a CSRF cookie.'
+        );
+    }
 
+    return token;
+}
+
+async function ensureCsrfToken() {
+    const existingToken = readCookie(csrfCookieName);
+
+    if (existingToken) {
+        return existingToken;
+    }
+
+    if (!csrfBootstrapPromise) {
+        const request = bootstrapCsrfToken();
+
+        csrfBootstrapPromise = request;
+
+        try {
+            return await request;
+        } finally {
+            if (csrfBootstrapPromise === request) {
+                csrfBootstrapPromise = null;
+            }
+        }
+    }
+
+    return csrfBootstrapPromise;
+}
+
+/**
+ * Initializes CSRF protection during application startup.
+ */
+export function initializeCsrfProtection() {
+    return ensureCsrfToken();
+}
+
+/**
+ * Executes an API request.
+ *
+ * All requests include browser credentials so that the HTTP-only
+ * authentication cookie is automatically transmitted.
+ *
+ * Unsafe methods automatically receive the CSRF header.
+ */
+export async function apiRequest(path, options = {}) {
     const {
         body,
         headers: customHeaders,
         ...fetchOptions
     } = options;
 
+    const method = String(
+        fetchOptions.method ?? 'GET'
+    ).toUpperCase();
+
     const headers = new Headers(customHeaders ?? {});
 
     headers.set('Accept', 'application/json');
 
-    // Development user identification.
-    // This header is never added to production builds.
+    // Development identity is never added to production requests.
+    // The backend ensures real cookie authentication takes precedence.
     if (import.meta.env.DEV && DEV_USER_ID) {
         headers.set('X-Dev-User-Id', DEV_USER_ID);
+    }
+
+    const safeMethods = ['GET', 'HEAD', 'OPTIONS', 'TRACE'];
+    const requiresCsrf = !safeMethods.includes(method);
+
+    if (requiresCsrf) {
+        const csrfToken = await ensureCsrfToken();
+
+        headers.set(csrfHeaderName, csrfToken);
     }
 
     let requestBody = body;
@@ -56,45 +204,19 @@ export async function apiRequest(path, options = {}) {
         requestBody = JSON.stringify(body);
     }
 
-    const response = await fetch(url, {
+    const response = await fetch(buildApiUrl(path), {
         ...fetchOptions,
+        method,
+        credentials: 'include',
         headers,
         body: requestBody
     });
 
-    let responseData = null;
-
-    if (response.status !== 204) {
-
-        const contentType = response.headers.get('content-type') ?? '';
-
-        if (contentType.includes('application/json')) {
-            responseData = await response.json();
-        } else {
-            responseData = await response.text();
-        }
-    }
+    const responseData = await parseResponse(response);
 
     if (!response.ok) {
-
-        let message = `Request failed with status ${response.status}`;
-
-        if (
-            responseData &&
-            typeof responseData === 'object' &&
-            responseData.message
-        ) {
-            message = responseData.message;
-
-        } else if (
-            typeof responseData === 'string' &&
-            responseData.trim()
-        ) {
-            message = responseData;
-        }
-
         throw new ApiError(
-            message,
+            getErrorMessage(responseData, response.status),
             response.status,
             responseData
         );

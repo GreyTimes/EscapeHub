@@ -1,3 +1,4 @@
+
 package com.escapehub.escapehub.auth.security;
 
 import com.escapehub.escapehub.auth.entity.AuthSession;
@@ -27,15 +28,18 @@ public class BearerTokenAuthenticationFilter extends OncePerRequestFilter {
     private final AuthSessionRepository authSessionRepository;
     private final UserRepository userRepository;
     private final TokenService tokenService;
+    private final AuthCookieService authCookieService;
 
     public BearerTokenAuthenticationFilter(
             AuthSessionRepository authSessionRepository,
             UserRepository userRepository,
-            TokenService tokenService
+            TokenService tokenService,
+            AuthCookieService authCookieService
     ) {
         this.authSessionRepository = authSessionRepository;
         this.userRepository = userRepository;
         this.tokenService = tokenService;
+        this.authCookieService = authCookieService;
     }
 
     @Override
@@ -47,36 +51,53 @@ public class BearerTokenAuthenticationFilter extends OncePerRequestFilter {
 
         String authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
 
-        if (authHeader != null && authHeader.startsWith(BEARER_PREFIX)) {
-            String rawToken = authHeader.substring(BEARER_PREFIX.length()).trim();
+        String rawToken = null;
 
-            if (!rawToken.isEmpty()) {
-                authenticateToken(rawToken, request);
+        if (authHeader != null && !authHeader.isBlank()) {
+
+            if (authHeader.startsWith(BEARER_PREFIX)) {
+                rawToken = authHeader.substring(BEARER_PREFIX.length()).trim();
             }
+
+        } else {
+            rawToken = authCookieService.readSessionToken(request);
+        }
+
+        if (rawToken != null && !rawToken.isBlank()) {
+            authenticateToken(rawToken, request);
         }
 
         filterChain.doFilter(request, response);
     }
 
-    private void authenticateToken(String rawToken, HttpServletRequest request) {
+    private void authenticateToken(
+            String rawToken,
+            HttpServletRequest request
+    ) {
         String tokenHash = tokenService.hashToken(rawToken);
-        Optional<AuthSession> sessionOptional = authSessionRepository.findByTokenHash(tokenHash);
+
+        Optional<AuthSession> sessionOptional =
+                authSessionRepository.findByTokenHash(tokenHash);
 
         if (sessionOptional.isEmpty()) {
             return;
         }
 
         AuthSession session = sessionOptional.get();
+
         if (!session.isActiveAt(Instant.now())) {
             return;
         }
 
-        Optional<User> userOptional = userRepository.findById(session.getUserId());
+        Optional<User> userOptional =
+                userRepository.findById(session.getUserId());
+
         if (userOptional.isEmpty()) {
             return;
         }
 
         User user = userOptional.get();
+
         AuthenticatedUser principal = new AuthenticatedUser(
                 user.getId(),
                 user.getUsername(),
@@ -90,10 +111,18 @@ public class BearerTokenAuthenticationFilter extends OncePerRequestFilter {
                 new UsernamePasswordAuthenticationToken(
                         principal,
                         null,
-                        List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()))
+                        List.of(
+                                new SimpleGrantedAuthority(
+                                        "ROLE_" + user.getRole().name()
+                                )
+                        )
                 );
 
         SecurityContextHolder.getContext().setAuthentication(authentication);
-        request.setAttribute(DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE, user.getId());
+
+        request.setAttribute(
+                DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE,
+                user.getId()
+        );
     }
 }
