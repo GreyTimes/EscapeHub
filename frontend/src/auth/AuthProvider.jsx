@@ -17,6 +17,9 @@ import {
     initializeCsrfProtection
 } from '../services/api';
 
+import { registerUnauthorizedHandler }
+    from '../services/apiErrorHandler';
+
 import { AuthContext } from './AuthContext.jsx';
 
 export function AuthProvider({ children }) {
@@ -80,6 +83,13 @@ export function AuthProvider({ children }) {
             initializationAttempt.current += 1;
         };
     }, [initialize]);
+    
+    useEffect(() => {
+        return registerUnauthorizedHandler(() => {
+            setUser(null);
+            setStatus('unauthenticated');
+        });
+    }, []);
 
     const authenticate = useCallback(async (operation) => {
         setIsAuthenticating(true);

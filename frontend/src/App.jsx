@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import GlobalErrorBanner from './components/GlobalErrorBanner';
 
 import {
     BrowserRouter,
@@ -326,6 +327,7 @@ function AppRoutes() {
 function App() {
     return (
         <BrowserRouter>
+            <GlobalErrorBanner />
             <AppRoutes />
         </BrowserRouter>
     );

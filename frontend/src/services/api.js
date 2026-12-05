@@ -1,3 +1,12 @@
+import {
+    ApiError,
+    createHttpApiError,
+    handleGlobalApiError,
+    normalizeApiError
+} from './apiErrorHandler';
+
+export { ApiError };
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 const DEV_USER_ID = import.meta.env.VITE_DEV_USER_ID;
 
@@ -7,16 +16,6 @@ const DEFAULT_CSRF_HEADER = 'X-XSRF-TOKEN';
 let csrfCookieName = DEFAULT_CSRF_COOKIE;
 let csrfHeaderName = DEFAULT_CSRF_HEADER;
 let csrfBootstrapPromise = null;
-
-export class ApiError extends Error {
-    constructor(message, status, data) {
-        super(message);
-
-        this.name = 'ApiError';
-        this.status = status;
-        this.data = data;
-    }
-}
 
 function getBaseUrl() {
     if (!API_BASE_URL) {
@@ -59,26 +58,14 @@ async function parseResponse(response) {
     const contentType = response.headers.get('content-type') ?? '';
 
     if (contentType.includes('application/json')) {
-        return response.json();
+        try {
+            return await response.json();
+        } catch {
+            return null;
+        }
     }
 
     return response.text();
-}
-
-function getErrorMessage(data, status) {
-    if (
-        data &&
-        typeof data === 'object' &&
-        typeof data.message === 'string'
-    ) {
-        return data.message;
-    }
-
-    if (typeof data === 'string' && data.trim()) {
-        return data;
-    }
-
-    return `Request failed with status ${status}`;
 }
 
 /**
@@ -90,26 +77,30 @@ function getErrorMessage(data, status) {
  * Concurrent initialization requests share the same promise.
  */
 async function bootstrapCsrfToken() {
-    const response = await fetch(buildApiUrl('/csrf'), {
-        method: 'GET',
-        credentials: 'include',
-        headers: {
-            Accept: 'application/json'
-        }
-    });
+    let response;
+
+    try {
+        response = await fetch(buildApiUrl('/csrf'), {
+            method: 'GET',
+            credentials: 'include',
+            headers: {
+                Accept: 'application/json'
+            }
+        });
+    } catch (networkError) {
+        throw handleGlobalApiError(normalizeApiError(networkError));
+    }
 
     const data = await parseResponse(response);
 
     if (!response.ok) {
-        throw new ApiError(
-            getErrorMessage(data, response.status),
-            response.status,
-            data
-        );
+        throw handleGlobalApiError(createHttpApiError(response.status, data), {
+            skipUnauthorizedHandler: true
+        });
     }
 
-    csrfCookieName = data.cookieName || DEFAULT_CSRF_COOKIE;
-    csrfHeaderName = data.headerName || DEFAULT_CSRF_HEADER;
+    csrfCookieName = data?.cookieName || DEFAULT_CSRF_COOKIE;
+    csrfHeaderName = data?.headerName || DEFAULT_CSRF_HEADER;
 
     const token = readCookie(csrfCookieName);
 
@@ -165,6 +156,9 @@ export async function apiRequest(path, options = {}) {
     const {
         body,
         headers: customHeaders,
+        skipGlobalErrorHandling = false,
+        skipUnauthorizedHandler = false,
+        silentError = false,
         ...fetchOptions
     } = options;
 
@@ -204,22 +198,34 @@ export async function apiRequest(path, options = {}) {
         requestBody = JSON.stringify(body);
     }
 
-    const response = await fetch(buildApiUrl(path), {
-        ...fetchOptions,
-        method,
-        credentials: 'include',
-        headers,
-        body: requestBody
-    });
+    let response;
+
+    try {
+        response = await fetch(buildApiUrl(path), {
+            ...fetchOptions,
+            method,
+            credentials: 'include',
+            headers,
+            body: requestBody
+        });
+    } catch (networkError) {
+        throw handleGlobalApiError(normalizeApiError(networkError), {
+            skipGlobalErrorHandling,
+            skipUnauthorizedHandler,
+            silent: silentError
+        });
+    }
 
     const responseData = await parseResponse(response);
 
     if (!response.ok) {
-        throw new ApiError(
-            getErrorMessage(responseData, response.status),
-            response.status,
-            responseData
-        );
+        const httpError = createHttpApiError(response.status, responseData);
+
+        throw handleGlobalApiError(httpError, {
+            skipGlobalErrorHandling,
+            skipUnauthorizedHandler,
+            silent: silentError
+        });
     }
 
     return responseData;
