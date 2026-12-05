@@ -19,7 +19,14 @@ import '../../styles/game.css';
 
 const STATUS_REFRESH_MS = 10000;
 
-function ActiveSession({ session, mission, onSessionAbandoned }) {
+function ActiveSession({
+                           session,
+                           mission,
+                           onSessionAbandoned,
+                           onLogout,
+                           logoutLoading = false,
+                           logoutError = ''
+                       }) {
     const [currentSession, setCurrentSession] = useState(session);
 
     const [loading, setLoading] = useState(false);
@@ -189,11 +196,20 @@ function ActiveSession({ session, mission, onSessionAbandoned }) {
                             className="button button--danger"
                             type="button"
                             onClick={handleAbandon}
-                            disabled={loading}
+                            disabled={loading || logoutLoading}
                         >
                             {loading ? 'Abandoning...' : 'Abandon Mission'}
                         </button>
                     )}
+
+                    <button
+                        className="button button--secondary"
+                        type="button"
+                        onClick={onLogout}
+                        disabled={logoutLoading || !onLogout}
+                    >
+                        {logoutLoading ? 'Signing out...' : 'Logout'}
+                    </button>
                 </div>
             </header>
 
@@ -215,9 +231,10 @@ function ActiveSession({ session, mission, onSessionAbandoned }) {
                 />
             )}
 
-            {error && (
+            {(error || logoutError) && (
                 <div className="active-session__error" role="alert">
-                    {error}
+                    {error && <p>{error}</p>}
+                    {logoutError && <p>{logoutError}</p>}
                 </div>
             )}
 

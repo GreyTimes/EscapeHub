@@ -1,16 +1,37 @@
 import { useEffect, useState } from 'react';
 
+import {
+    BrowserRouter,
+    Navigate,
+    Route,
+    Routes,
+    useNavigate
+} from 'react-router-dom';
+
 import { apiRequest } from './services/api';
 import { getActiveSession } from './services/sessionApi';
+
+import { useAuth } from './auth/useAuth';
+import ProtectedRoute from './auth/ProtectedRoute';
+import PublicOnlyRoute from './auth/PublicOnlyRoute';
+
+import LoginPage from './features/auth/LoginPage';
+import RegisterPage from './features/auth/RegisterPage';
 
 import TeamsPage from './features/teams/TeamsPage.jsx';
 import MissionCatalogue from './features/mission-catalogue/MissionCatalogue';
 import PlayModeSelector from './features/mission-session/PlayModeSelector';
 import ActiveSession from './features/session/ActiveSession';
 
-const DEV_USER_ID = import.meta.env.VITE_DEV_USER_ID;
+function GameApplication() {
+    const navigate = useNavigate();
 
-function App() {
+    const {
+        user,
+        logout,
+        isAuthenticating
+    } = useAuth();
+
     const [backendStatus, setBackendStatus] = useState('Checking...');
 
     const [selectedMission, setSelectedMission] = useState(null);
@@ -22,6 +43,8 @@ function App() {
     const [recoveryStatus, setRecoveryStatus] = useState('checking');
     const [recoveryError, setRecoveryError] = useState('');
     const [recoveryAttempt, setRecoveryAttempt] = useState(0);
+
+    const [logoutError, setLogoutError] = useState('');
 
     useEffect(() => {
         let cancelled = false;
@@ -96,6 +119,23 @@ function App() {
         setRecoverableSession(null);
     }
 
+    async function handleLogout() {
+        setLogoutError('');
+
+        try {
+            await logout();
+
+            navigate('/login', { replace: true });
+        } catch (error) {
+            setLogoutError(
+                error.message || 'Unable to sign out. Please try again.'
+            );
+        }
+    }
+
+    const playerName =
+        user?.displayName || user?.username || 'Player';
+
     return (
         <main className="app">
             {startedSession ? (
@@ -103,34 +143,71 @@ function App() {
                     session={startedSession}
                     mission={selectedMission}
                     onSessionAbandoned={handleSessionAbandoned}
+                    onLogout={handleLogout}
+                    logoutLoading={isAuthenticating}
+                    logoutError={logoutError}
                 />
             ) : (
                 <>
                     <header className="app-header">
-                        <h1>EscapeHub</h1>
-                        <p>
-                            Collaborative Mystery and Escape Room Platform
-                        </p>
+                        <div className="app-header__identity">
+                            <h1>EscapeHub</h1>
+
+                            <p>
+                                Collaborative Mystery and Escape Room Platform
+                            </p>
+                        </div>
+
+                        <div className="app-header__actions">
+                            <div className="app-header__user">
+                                <span className="app-header__user-label">
+                                    SIGNED IN AS
+                                </span>
+
+                                <strong>{playerName}</strong>
+                            </div>
+
+                            <button
+                                type="button"
+                                className="button button--secondary"
+                                onClick={handleLogout}
+                                disabled={isAuthenticating}
+                            >
+                                {isAuthenticating
+                                    ? 'Signing out...'
+                                    : 'Logout'}
+                            </button>
+                        </div>
                     </header>
 
+                    {logoutError && (
+                        <p
+                            className="app-auth-error"
+                            role="alert"
+                        >
+                            {logoutError}
+                        </p>
+                    )}
+
                     <section className="app-environment">
-                        <h2>Development Environment</h2>
+                        <h2>Environment</h2>
                         <p>Backend: {backendStatus}</p>
                     </section>
 
                     {recoveryStatus === 'checking' ? (
                         <section>
                             <h2>Checking for an active mission...</h2>
+
                             <p>
-                                Please wait while EscapeHub checks your saved
-                                progress.
+                                Please wait while EscapeHub checks your
+                                saved progress.
                             </p>
                         </section>
                     ) : recoveryStatus === 'error' ? (
                         <section>
                             <h2>Unable to check your active mission</h2>
 
-                            <p>{recoveryError}</p>
+                            <p role="alert">{recoveryError}</p>
 
                             <button
                                 type="button"
@@ -150,7 +227,8 @@ function App() {
                             </p>
 
                             <p>
-                                Mode: <strong>{recoverableSession.mode}</strong>
+                                Mode:{' '}
+                                <strong>{recoverableSession.mode}</strong>
                             </p>
 
                             <p>
@@ -178,7 +256,7 @@ function App() {
                     ) : inTeamSetup ? (
                         <TeamsPage
                             missionVersionId={selectedMission.missionVersionId}
-                            currentUserId={DEV_USER_ID}
+                            currentUserId={user.id}
                             onSessionStarted={(session) => {
                                 setStartedSession(session);
                                 setInTeamSetup(false);
@@ -201,7 +279,9 @@ function App() {
 
                             <PlayModeSelector
                                 missionId={selectedMission.missionId}
-                                missionVersionId={selectedMission.missionVersionId}
+                                missionVersionId={
+                                    selectedMission.missionVersionId
+                                }
                                 onSoloStarted={setStartedSession}
                                 onTeamSelected={() => setInTeamSetup(true)}
                             />
@@ -210,6 +290,44 @@ function App() {
                 </>
             )}
         </main>
+    );
+}
+
+function AppRoutes() {
+    return (
+        <Routes>
+            <Route element={<PublicOnlyRoute />}>
+                <Route
+                    path="/login"
+                    element={<LoginPage />}
+                />
+
+                <Route
+                    path="/register"
+                    element={<RegisterPage />}
+                />
+            </Route>
+
+            <Route element={<ProtectedRoute />}>
+                <Route
+                    path="/"
+                    element={<GameApplication />}
+                />
+            </Route>
+
+            <Route
+                path="*"
+                element={<Navigate to="/" replace />}
+            />
+        </Routes>
+    );
+}
+
+function App() {
+    return (
+        <BrowserRouter>
+            <AppRoutes />
+        </BrowserRouter>
     );
 }
 

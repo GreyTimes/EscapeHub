@@ -1,12 +1,12 @@
 package com.escapehub.escapehub.config;
 
+import com.escapehub.escapehub.auth.security.AuthCookieService;
 import com.escapehub.escapehub.auth.security.AuthenticatedUser;
 import com.escapehub.escapehub.user.entity.UserRole;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -27,6 +27,14 @@ public class DevelopmentCurrentUserFilter extends OncePerRequestFilter {
 
     public static final String CURRENT_USER_ID_ATTRIBUTE = "currentUserId";
 
+    private final AuthCookieService authCookieService;
+
+    public DevelopmentCurrentUserFilter(
+            AuthCookieService authCookieService
+    ) {
+        this.authCookieService = authCookieService;
+    }
+
     @Override
     protected void doFilterInternal(
             HttpServletRequest request,
@@ -35,18 +43,22 @@ public class DevelopmentCurrentUserFilter extends OncePerRequestFilter {
     ) throws ServletException, IOException {
 
         String authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
-        if (request.getAttribute(CURRENT_USER_ID_ATTRIBUTE) != null
-                || (authHeader != null && !authHeader.isBlank())) {
+
+        boolean hasBearerAttempt =
+                authHeader != null && !authHeader.isBlank();
+
+        boolean hasRealSession =
+                request.getAttribute(CURRENT_USER_ID_ATTRIBUTE) != null
+                        || authCookieService.hasSessionCookie(request);
+
+        if (hasBearerAttempt || hasRealSession) {
             filterChain.doFilter(request, response);
             return;
         }
 
         String userIdHeader = request.getHeader(HEADER_NAME);
 
-        // A request without a development user can still reach
-        // endpoints that do not require a current user.
         if (userIdHeader != null) {
-
             try {
                 UUID userId = UUID.fromString(userIdHeader);
 
@@ -68,10 +80,15 @@ public class DevelopmentCurrentUserFilter extends OncePerRequestFilter {
                         new UsernamePasswordAuthenticationToken(
                                 devPrincipal,
                                 null,
-                                List.of(new SimpleGrantedAuthority("ROLE_" + UserRole.PLAYER.name()))
+                                List.of(
+                                        new SimpleGrantedAuthority(
+                                                "ROLE_" + UserRole.PLAYER.name()
+                                        )
+                                )
                         );
 
-                SecurityContextHolder.getContext().setAuthentication(authentication);
+                SecurityContextHolder.getContext()
+                        .setAuthentication(authentication);
 
             } catch (IllegalArgumentException exception) {
 
