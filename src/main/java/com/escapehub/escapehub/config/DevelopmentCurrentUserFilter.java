@@ -1,15 +1,22 @@
 package com.escapehub.escapehub.config;
 
+import com.escapehub.escapehub.auth.security.AuthenticatedUser;
+import com.escapehub.escapehub.user.entity.UserRole;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.UUID;
 
 @Component
@@ -27,6 +34,13 @@ public class DevelopmentCurrentUserFilter extends OncePerRequestFilter {
             FilterChain filterChain
     ) throws ServletException, IOException {
 
+        String authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
+        if (request.getAttribute(CURRENT_USER_ID_ATTRIBUTE) != null
+                || (authHeader != null && !authHeader.isBlank())) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+
         String userIdHeader = request.getHeader(HEADER_NAME);
 
         // A request without a development user can still reach
@@ -40,6 +54,24 @@ public class DevelopmentCurrentUserFilter extends OncePerRequestFilter {
                         CURRENT_USER_ID_ATTRIBUTE,
                         userId
                 );
+
+                AuthenticatedUser devPrincipal = new AuthenticatedUser(
+                        userId,
+                        null,
+                        null,
+                        "Development User",
+                        UserRole.PLAYER,
+                        null
+                );
+
+                UsernamePasswordAuthenticationToken authentication =
+                        new UsernamePasswordAuthenticationToken(
+                                devPrincipal,
+                                null,
+                                List.of(new SimpleGrantedAuthority("ROLE_" + UserRole.PLAYER.name()))
+                        );
+
+                SecurityContextHolder.getContext().setAuthentication(authentication);
 
             } catch (IllegalArgumentException exception) {
 
