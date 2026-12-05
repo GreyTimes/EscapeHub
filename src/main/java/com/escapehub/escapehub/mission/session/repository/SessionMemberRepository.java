@@ -49,4 +49,9 @@ public interface SessionMemberRepository extends JpaRepository<SessionMember, UU
             @Param("participationStatus") ParticipationStatus participationStatus,
             @Param("sessionStatus") MissionSessionStatus sessionStatus
     );
+    boolean existsBySessionIdAndUserIdAndParticipationStatus(
+            UUID sessionId,
+            UUID userId,
+            ParticipationStatus participationStatus
+    );
 }

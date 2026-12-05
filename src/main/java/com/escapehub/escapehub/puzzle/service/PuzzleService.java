@@ -222,7 +222,11 @@ public class PuzzleService {
     ) {
         requireUser(userId);
 
-        MissionSession session = findSessionOrThrow(sessionId);
+        MissionSession session = sessionRepository.findByIdForUpdate(sessionId)
+                .orElseThrow(() -> new SessionException(
+                        SessionException.Reason.SESSION_NOT_FOUND,
+                        "Session not found."
+                ));
 
         if (!session.isActive()) {
             throw new SessionException(
@@ -317,6 +321,8 @@ public class PuzzleService {
         progressRepository.save(progress);
 
         roomProgressService.onPuzzleSolved(sessionId, node.getId());
+        session.incrementStateVersion();
+        sessionRepository.save(session);
 
         boolean missionCompleted = false;
 

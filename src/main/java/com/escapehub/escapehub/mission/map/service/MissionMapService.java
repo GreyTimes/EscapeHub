@@ -68,7 +68,11 @@ public class MissionMapService {
     public MapResponse movePlayer(UUID sessionId, UUID targetNodeId, UUID currentUserId) {
         requireUser(currentUserId);
 
-        MissionSession session = findSessionOrThrow(sessionId);
+        MissionSession session = sessionRepository.findByIdForUpdate(sessionId)
+                .orElseThrow(() -> new SessionException(
+                        SessionException.Reason.SESSION_NOT_FOUND,
+                        "Session not found."
+                ));
 
         if (!session.isActive()) {
             throw new SessionException(
@@ -117,6 +121,9 @@ public class MissionMapService {
 
         member.setCurrentNodeId(targetNode.getId());
         memberRepository.save(member);
+        session.incrementStateVersion();
+        sessionRepository.save(session);
+
 
         roomProgressService.recordNodeVisit(sessionId, targetNode.getId());
 

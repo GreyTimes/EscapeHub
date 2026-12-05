@@ -7,9 +7,11 @@ import com.escapehub.escapehub.mission.session.dto.SessionResponse;
 import com.escapehub.escapehub.mission.session.dto.StartSessionRequest;
 import com.escapehub.escapehub.mission.session.entity.MissionSession;
 import com.escapehub.escapehub.mission.session.service.MissionSessionService;
+import com.escapehub.escapehub.mission.session.service.SessionStateService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import com.escapehub.escapehub.mission.session.dto.SessionStateResponse;
 
 import java.net.URI;
 import java.util.Optional;
@@ -20,9 +22,14 @@ import java.util.UUID;
 public class MissionSessionController {
 
     private final MissionSessionService sessionService;
+    private final SessionStateService sessionStateService;
 
-    public MissionSessionController(MissionSessionService sessionService) {
+    public MissionSessionController(
+            MissionSessionService sessionService,
+            SessionStateService sessionStateService
+    ) {
         this.sessionService = sessionService;
+        this.sessionStateService = sessionStateService;
     }
 
     @PostMapping("/missions/{missionId}/sessions")
@@ -58,6 +65,19 @@ public class MissionSessionController {
         return SessionResponse.from(
                 sessionService.getSessionForUser(sessionId, currentUserId)
         );
+    }
+
+    @GetMapping("/sessions/{sessionId}/state")
+    public SessionStateResponse getSessionState(
+            @PathVariable UUID sessionId,
+            @RequestAttribute(
+                    name = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE,
+                    required = false
+            )
+            UUID currentUserId,
+            @RequestParam(required = false) Long sinceVersion
+    ) {
+        return sessionStateService.getSessionState(sessionId, currentUserId, sinceVersion);
     }
 
     @GetMapping("/sessions/{sessionId}/results")
