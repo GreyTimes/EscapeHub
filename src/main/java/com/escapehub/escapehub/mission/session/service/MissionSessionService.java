@@ -185,7 +185,7 @@ public class MissionSessionService {
     public MissionSession abandonSession(UUID sessionId, UUID userId) {
         requireUser(userId);
 
-        MissionSession session = sessionRepository.findById(sessionId)
+        MissionSession session = sessionRepository.findByIdForUpdate(sessionId)
                 .orElseThrow(() -> new SessionException(
                         SessionException.Reason.SESSION_NOT_FOUND,
                         "Session not found."
@@ -207,6 +207,7 @@ public class MissionSessionService {
 
         session.setStatus(MissionSessionStatus.ABANDONED);
         session.setAbandonedAt(Instant.now());
+        session.incrementStateVersion();
         sessionRepository.save(session);
 
         List<SessionMember> members = memberRepository.findBySessionId(sessionId);

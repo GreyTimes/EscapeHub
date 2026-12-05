@@ -62,7 +62,11 @@ public class EvidenceService {
     ) {
         requireIdentifiers(sessionId, evidenceId, currentUserId);
 
-        MissionSession session = findSession(sessionId);
+        MissionSession session = sessionRepository.findByIdForUpdate(sessionId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Mission session not found."
+                ));
         if (!session.isActive()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The mission session is not active.");
         }
@@ -109,6 +113,8 @@ public class EvidenceService {
         try {
             SessionEvidenceDiscovery saved = discoveryRepository.saveAndFlush(discovery);
             roomProgressService.onEvidenceDiscovered(sessionId, node.getId());
+            session.incrementStateVersion();
+            sessionRepository.save(session);
             return toResponse(saved, evidence);
         } catch (DataIntegrityViolationException exception) {
             throw new ResponseStatusException(

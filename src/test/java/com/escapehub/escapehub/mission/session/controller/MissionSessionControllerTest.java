@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import com.escapehub.escapehub.mission.session.service.SessionStateService;
 
 import java.time.Instant;
 import java.util.List;
@@ -23,11 +24,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup;
+import com.escapehub.escapehub.mission.session.dto.SessionStateResponse;
 
 class MissionSessionControllerTest {
     private static final String USER_ATTRIBUTE = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE;
 
     private MissionSessionService sessionService;
+    private SessionStateService sessionStateService;
     private MockMvc mockMvc;
 
     private final UUID userId = UUID.randomUUID();
@@ -37,8 +40,11 @@ class MissionSessionControllerTest {
     @BeforeEach
     void setUp() {
         sessionService = mock(MissionSessionService.class);
+        sessionStateService = mock(SessionStateService.class);
 
-        mockMvc = standaloneSetup(new MissionSessionController(sessionService))
+        mockMvc = standaloneSetup(
+                new MissionSessionController(sessionService, sessionStateService)
+        )
                 .setControllerAdvice(new SessionExceptionHandler())
                 .build();
     }
@@ -202,6 +208,84 @@ class MissionSessionControllerTest {
                 .andExpect(jsonPath("$.status").value("COMPLETED"))
                 .andExpect(jsonPath("$.totalDurationSeconds").value(300))
                 .andExpect(jsonPath("$.playerContributions[0].puzzlesSolved").value(4));
+    }
+
+    @Test
+    void memberCanRetrieveSharedSessionState() throws Exception {
+        UUID sessionId = UUID.randomUUID();
+
+        SessionStateResponse response = new SessionStateResponse(
+                sessionId,
+                3L,
+                MissionSessionStatus.ACTIVE,
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                true
+        );
+
+        when(sessionStateService.getSessionState(sessionId, userId, null))
+                .thenReturn(response);
+
+        mockMvc.perform(get("/api/v1/sessions/{sessionId}/state", sessionId)
+                        .requestAttr(USER_ATTRIBUTE, userId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sessionId").value(sessionId.toString()))
+                .andExpect(jsonPath("$.stateVersion").value(3))
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+    }
+
+    @Test
+    void returnsNoChangesWhenSinceVersionMatchesCurrentVersion() throws Exception {
+        UUID sessionId = UUID.randomUUID();
+
+        SessionStateResponse response = new SessionStateResponse(
+                sessionId,
+                3L,
+                MissionSessionStatus.ACTIVE,
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                false
+        );
+
+        when(sessionStateService.getSessionState(sessionId, userId, 3L))
+                .thenReturn(response);
+
+        mockMvc.perform(get("/api/v1/sessions/{sessionId}/state?sinceVersion=3", sessionId)
+                        .requestAttr(USER_ATTRIBUTE, userId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stateVersion").value(3))
+                .andExpect(jsonPath("$.hasChanges").value(false))
+                .andExpect(jsonPath("$.playerPositions").isEmpty())
+                .andExpect(jsonPath("$.roomProgress").isEmpty());
+    }
+
+    @Test
+    void returnsChangesWhenSinceVersionIsOlder() throws Exception {
+        UUID sessionId = UUID.randomUUID();
+
+        SessionStateResponse response = new SessionStateResponse(
+                sessionId,
+                3L,
+                MissionSessionStatus.ACTIVE,
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                true
+        );
+
+        when(sessionStateService.getSessionState(sessionId, userId, 2L))
+                .thenReturn(response);
+
+        mockMvc.perform(get("/api/v1/sessions/{sessionId}/state?sinceVersion=2", sessionId)
+                        .requestAttr(USER_ATTRIBUTE, userId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stateVersion").value(3))
+                .andExpect(jsonPath("$.hasChanges").value(true));
     }
 
     @Test

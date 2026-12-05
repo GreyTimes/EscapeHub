@@ -12,4 +12,5 @@ public interface EvidenceRepository extends JpaRepository<Evidence, UUID> {
     List<Evidence> findByNodeIdIn(Collection<UUID> nodeIds);
     boolean existsByNodeIdAndEvidenceKey(UUID nodeId, String evidenceKey);
     List<Evidence> findByNodeIdInAndEvidenceKeyIn(Collection<UUID> nodeIds, Collection<String> evidenceKeys);
+    List<Evidence> findByIdIn(Collection<UUID> ids);
 }

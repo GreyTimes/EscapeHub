@@ -17,6 +17,9 @@ public class MissionSession {
     @Column(name = "id", updatable = false, nullable = false)
     private UUID id;
 
+    @Column(name = "state_version", nullable = false)
+    private long stateVersion = 0;
+
     @Column(name = "mission_version_id", nullable = false, updatable = false)
     private UUID missionVersionId;
 
@@ -89,6 +92,14 @@ public class MissionSession {
 
     public UUID getId() {
         return id;
+    }
+
+    public long getStateVersion() {
+        return stateVersion;
+    }
+
+    public void incrementStateVersion() {
+        this.stateVersion++;
     }
 
     public void setId(UUID id) {
