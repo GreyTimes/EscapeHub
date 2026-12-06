@@ -3,7 +3,7 @@ package com.escapehub.escapehub.inventory.controller;
 import com.escapehub.escapehub.inventory.dto.InventoryItemResponse;
 import com.escapehub.escapehub.inventory.dto.AvailableInventoryItemResponse;
 import com.escapehub.escapehub.inventory.service.InventoryService;
-import com.escapehub.escapehub.config.DevelopmentCurrentUserFilter;
+import com.escapehub.escapehub.auth.security.CurrentUserRequestAttributes;
 
 import org.springframework.web.bind.annotation.*;
 
@@ -24,7 +24,7 @@ public class InventoryController {
     public List<InventoryItemResponse> getPlayerInventory(
             @PathVariable UUID sessionId,
             @RequestAttribute(
-                    name = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE,
+                    name = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE,
                     required = false
             ) UUID currentUserId
     ) {
@@ -36,7 +36,7 @@ public class InventoryController {
             @PathVariable UUID sessionId,
             @PathVariable UUID nodeId,
             @RequestAttribute(
-                    name = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE,
+                    name = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE,
                     required = false
             ) UUID currentUserId
     ) {
@@ -52,7 +52,7 @@ public class InventoryController {
             @PathVariable UUID sessionId,
             @PathVariable UUID itemId,
             @RequestAttribute(
-                    name = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE,
+                    name = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE,
                     required = false
             ) UUID currentUserId
     ) {

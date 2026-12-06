@@ -1,7 +1,7 @@
 
 package com.escapehub.escapehub.puzzle.controller;
 
-import com.escapehub.escapehub.config.DevelopmentCurrentUserFilter;
+import com.escapehub.escapehub.auth.security.CurrentUserRequestAttributes;
 import com.escapehub.escapehub.mission.session.controller.SessionExceptionHandler;
 import com.escapehub.escapehub.mission.session.service.SessionException;
 import com.escapehub.escapehub.puzzle.dto.PuzzleAnswerResponse;
@@ -31,7 +31,7 @@ import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standal
 class PuzzleControllerTest {
 
     private static final String USER_ATTRIBUTE =
-            DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE;
+            CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE;
 
     private PuzzleService puzzleService;
     private MockMvc mockMvc;

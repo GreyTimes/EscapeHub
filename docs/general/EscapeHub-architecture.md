@@ -1178,7 +1178,7 @@ gr.escaphub/
 
 ## 11. Frontend Architecture – React + JavaScript
 
-Το frontend θα είναι ξεχωριστό project στον φάκελο `frontend/` και θα επικοινωνεί με το backend μέσω REST API.
+Το frontend θα είναι ξεχωριστό project στον φάκελο `../../frontend` και θα επικοινωνεί με το backend μέσω REST API.
 
 ### 11.1 Προτεινόμενη δομή
 
@@ -1539,7 +1539,7 @@ sequenceDiagram
 - `db`: PostgreSQL.
 - `frontend`: React application ή production build που σερβίρεται από κατάλληλο web server.
 
-Το `compose.yaml` θα ορίζει environment variables για database connection και health checks. Τα credentials θα δίνονται από `.env` τοπικά ή από ασφαλή deployment secrets και δεν θα αποθηκεύονται στο repository.
+Το `../../compose.yaml` θα ορίζει environment variables για database connection και health checks. Τα credentials θα δίνονται από `.env` τοπικά ή από ασφαλή deployment secrets και δεν θα αποθηκεύονται στο repository.
 
 ### 17.3 Versions και Releases
 

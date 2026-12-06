@@ -1,6 +1,6 @@
 package com.escapehub.escapehub.mission.lobby.controller;
 
-import com.escapehub.escapehub.config.DevelopmentCurrentUserFilter;
+import com.escapehub.escapehub.auth.security.CurrentUserRequestAttributes;
 import com.escapehub.escapehub.mission.lobby.dto.CreateLobbyRequest;
 import com.escapehub.escapehub.mission.lobby.dto.JoinLobbyRequest;
 import com.escapehub.escapehub.mission.lobby.dto.LobbyResponse;
@@ -28,7 +28,7 @@ public class LobbyController {
     public ResponseEntity<LobbyResponse> createLobby(
             @PathVariable UUID teamId,
             @Valid @RequestBody CreateLobbyRequest request,
-            @RequestAttribute(name = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE, required = false)
+            @RequestAttribute(name = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE, required = false)
             UUID currentUserId
     ) {
         LobbyResponse lobby = lobbyService.createLobby(teamId, request.missionVersionId(), currentUserId);
@@ -41,7 +41,7 @@ public class LobbyController {
     @GetMapping("/lobbies/{lobbyId}")
     public LobbyResponse getLobby(
             @PathVariable UUID lobbyId,
-            @RequestAttribute(name = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE, required = false)
+            @RequestAttribute(name = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE, required = false)
             UUID currentUserId
     ) {
         return lobbyService.getLobby(lobbyId, currentUserId);
@@ -51,7 +51,7 @@ public class LobbyController {
     public LobbyResponse getWaitingLobbyForTeam(
             @PathVariable UUID teamId,
             @RequestAttribute(
-                    name = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE,
+                    name = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE,
                     required = false
             ) UUID currentUserId
     ) {
@@ -64,7 +64,7 @@ public class LobbyController {
     public LobbyResponse joinLobby(
             @PathVariable UUID lobbyId,
             @RequestBody(required = false) JoinLobbyRequest request,
-            @RequestAttribute(name = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE, required = false)
+            @RequestAttribute(name = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE, required = false)
             UUID currentUserId
     ) {
         return lobbyService.joinLobby(lobbyId, currentUserId);
@@ -73,7 +73,7 @@ public class LobbyController {
     @PostMapping("/lobbies/{lobbyId}/start")
     public ResponseEntity<SessionResponse> startMission(
             @PathVariable UUID lobbyId,
-            @RequestAttribute(name = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE, required = false)
+            @RequestAttribute(name = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE, required = false)
             UUID currentUserId
     ) {
         MissionSession session = lobbyService.startMission(lobbyId, currentUserId);

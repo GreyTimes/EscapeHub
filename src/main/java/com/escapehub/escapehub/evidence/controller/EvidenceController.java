@@ -1,6 +1,6 @@
 package com.escapehub.escapehub.evidence.controller;
 
-import com.escapehub.escapehub.config.DevelopmentCurrentUserFilter;
+import com.escapehub.escapehub.auth.security.CurrentUserRequestAttributes;
 import com.escapehub.escapehub.evidence.dto.AvailableEvidenceResponse;
 import com.escapehub.escapehub.evidence.dto.EvidenceJournalEntryResponse;
 import com.escapehub.escapehub.evidence.service.EvidenceService;
@@ -24,7 +24,7 @@ public class EvidenceController {
     public List<EvidenceJournalEntryResponse> getEvidenceJournal(
             @PathVariable UUID sessionId,
             @RequestAttribute(
-                    name = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE,
+                    name = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE,
                     required = false
             ) UUID currentUserId
     ) {
@@ -36,7 +36,7 @@ public class EvidenceController {
             @PathVariable UUID sessionId,
             @PathVariable UUID nodeId,
             @RequestAttribute(
-                    name = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE,
+                    name = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE,
                     required = false
             ) UUID currentUserId
     ) {
@@ -53,7 +53,7 @@ public class EvidenceController {
             @PathVariable UUID sessionId,
             @PathVariable UUID evidenceId,
             @RequestAttribute(
-                    name = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE,
+                    name = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE,
                     required = false
             ) UUID currentUserId
     ) {

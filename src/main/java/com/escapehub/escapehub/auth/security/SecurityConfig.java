@@ -1,10 +1,8 @@
 package com.escapehub.escapehub.auth.security;
 
 import com.escapehub.escapehub.auth.repository.AuthSessionRepository;
-import com.escapehub.escapehub.config.DevelopmentCurrentUserFilter;
 import com.escapehub.escapehub.user.repository.UserRepository;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -39,7 +37,6 @@ public class SecurityConfig {
             TokenService tokenService,
             AuthCookieService authCookieService,
             RestAuthenticationEntryPoint authenticationEntryPoint,
-            ObjectProvider<DevelopmentCurrentUserFilter> devFilterProvider,
             @Value("${app.auth.csrf.cookie.secure:true}") boolean csrfCookieSecure,
             @Value("${app.auth.csrf.cookie.same-site:Lax}") String csrfCookieSameSite,
             @Value("${app.auth.csrf.cookie.domain:}") String csrfCookieDomain
@@ -108,16 +105,6 @@ public class SecurityConfig {
                         bearerFilter,
                         UsernamePasswordAuthenticationFilter.class
                 );
-
-        DevelopmentCurrentUserFilter devFilter =
-                devFilterProvider.getIfAvailable();
-
-        if (devFilter != null) {
-            http.addFilterAfter(
-                    devFilter,
-                    BearerTokenAuthenticationFilter.class
-            );
-        }
 
         return http.build();
     }

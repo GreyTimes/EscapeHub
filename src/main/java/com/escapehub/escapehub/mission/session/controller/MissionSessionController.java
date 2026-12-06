@@ -1,7 +1,7 @@
 
 package com.escapehub.escapehub.mission.session.controller;
 
-import com.escapehub.escapehub.config.DevelopmentCurrentUserFilter;
+import com.escapehub.escapehub.auth.security.CurrentUserRequestAttributes;
 import com.escapehub.escapehub.mission.session.dto.MissionResultResponse;
 import com.escapehub.escapehub.mission.session.dto.SessionResponse;
 import com.escapehub.escapehub.mission.session.dto.StartSessionRequest;
@@ -37,7 +37,7 @@ public class MissionSessionController {
             @PathVariable UUID missionId,
             @Valid @RequestBody StartSessionRequest request,
             @RequestAttribute(
-                    name = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE,
+                    name = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE,
                     required = false
             )
             UUID currentUserId
@@ -57,7 +57,7 @@ public class MissionSessionController {
     public SessionResponse getSession(
             @PathVariable UUID sessionId,
             @RequestAttribute(
-                    name = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE,
+                    name = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE,
                     required = false
             )
             UUID currentUserId
@@ -71,7 +71,7 @@ public class MissionSessionController {
     public SessionStateResponse getSessionState(
             @PathVariable UUID sessionId,
             @RequestAttribute(
-                    name = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE,
+                    name = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE,
                     required = false
             )
             UUID currentUserId,
@@ -84,7 +84,7 @@ public class MissionSessionController {
     public MissionResultResponse getResults(
             @PathVariable UUID sessionId,
             @RequestAttribute(
-                    name = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE,
+                    name = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE,
                     required = false
             )
             UUID currentUserId
@@ -95,7 +95,7 @@ public class MissionSessionController {
     @GetMapping("/sessions/active")
     public ResponseEntity<SessionResponse> getActiveSession(
             @RequestAttribute(
-                    name = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE,
+                    name = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE,
                     required = false
             )
             UUID currentUserId
@@ -116,7 +116,7 @@ public class MissionSessionController {
     public SessionResponse abandonSession(
             @PathVariable UUID sessionId,
             @RequestAttribute(
-                    name = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE,
+                    name = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE,
                     required = false
             )
             UUID currentUserId

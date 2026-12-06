@@ -1,6 +1,6 @@
 package com.escapehub.escapehub.mission.lobby.controller;
 
-import com.escapehub.escapehub.config.DevelopmentCurrentUserFilter;
+import com.escapehub.escapehub.auth.security.CurrentUserRequestAttributes;
 import com.escapehub.escapehub.mission.lobby.dto.LobbyMemberResponse;
 import com.escapehub.escapehub.mission.lobby.dto.LobbyResponse;
 import com.escapehub.escapehub.mission.lobby.entity.LobbyStatus;
@@ -27,7 +27,7 @@ import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standal
 
 class LobbyControllerTest {
 
-    private static final String USER_ATTRIBUTE = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE;
+    private static final String USER_ATTRIBUTE = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE;
 
     private LobbyService lobbyService;
     private MockMvc mockMvc;

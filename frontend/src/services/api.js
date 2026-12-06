@@ -8,7 +8,6 @@ import {
 export { ApiError };
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
-const DEV_USER_ID = import.meta.env.VITE_DEV_USER_ID;
 
 const DEFAULT_CSRF_COOKIE = 'XSRF-TOKEN';
 const DEFAULT_CSRF_HEADER = 'X-XSRF-TOKEN';
@@ -169,12 +168,6 @@ export async function apiRequest(path, options = {}) {
     const headers = new Headers(customHeaders ?? {});
 
     headers.set('Accept', 'application/json');
-
-    // Development identity is never added to production requests.
-    // The backend ensures real cookie authentication takes precedence.
-    if (import.meta.env.DEV && DEV_USER_ID) {
-        headers.set('X-Dev-User-Id', DEV_USER_ID);
-    }
 
     const safeMethods = ['GET', 'HEAD', 'OPTIONS', 'TRACE'];
     const requiresCsrf = !safeMethods.includes(method);

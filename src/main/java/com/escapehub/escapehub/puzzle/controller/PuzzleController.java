@@ -1,6 +1,6 @@
 package com.escapehub.escapehub.puzzle.controller;
 
-import com.escapehub.escapehub.config.DevelopmentCurrentUserFilter;
+import com.escapehub.escapehub.auth.security.CurrentUserRequestAttributes;
 import com.escapehub.escapehub.puzzle.dto.PuzzleAnswerResponse;
 import com.escapehub.escapehub.puzzle.dto.PuzzleResponse;
 import com.escapehub.escapehub.puzzle.dto.SubmitPuzzleAnswerRequest;
@@ -26,7 +26,7 @@ public class PuzzleController {
     public List<PuzzleResponse> getPuzzles(
             @PathVariable UUID sessionId,
             @PathVariable UUID nodeId,
-            @RequestAttribute(name = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE, required = false)
+            @RequestAttribute(name = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE, required = false)
             UUID currentUserId
     ) {
         return puzzleService.getPuzzlesForNode(sessionId, nodeId, currentUserId);
@@ -39,7 +39,7 @@ public class PuzzleController {
             @PathVariable UUID puzzleId,
             @Valid @RequestBody PuzzleSearchRequest request,
             @RequestAttribute(
-                    name = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE,
+                    name = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE,
                     required = false
             ) UUID currentUserId
     ) {
@@ -57,7 +57,7 @@ public class PuzzleController {
             @PathVariable UUID sessionId,
             @PathVariable UUID puzzleId,
             @Valid @RequestBody SubmitPuzzleAnswerRequest request,
-            @RequestAttribute(name = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE, required = false)
+            @RequestAttribute(name = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE, required = false)
             UUID currentUserId
     ) {
         return puzzleService.submitAnswer(sessionId, puzzleId, request.answer(), currentUserId);
