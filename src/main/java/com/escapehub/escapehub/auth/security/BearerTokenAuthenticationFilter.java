@@ -1,9 +1,7 @@
-
 package com.escapehub.escapehub.auth.security;
 
 import com.escapehub.escapehub.auth.entity.AuthSession;
 import com.escapehub.escapehub.auth.repository.AuthSessionRepository;
-import com.escapehub.escapehub.config.DevelopmentCurrentUserFilter;
 import com.escapehub.escapehub.user.entity.User;
 import com.escapehub.escapehub.user.repository.UserRepository;
 import jakarta.servlet.FilterChain;
@@ -121,7 +119,7 @@ public class BearerTokenAuthenticationFilter extends OncePerRequestFilter {
         SecurityContextHolder.getContext().setAuthentication(authentication);
 
         request.setAttribute(
-                DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE,
+                CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE,
                 user.getId()
         );
     }

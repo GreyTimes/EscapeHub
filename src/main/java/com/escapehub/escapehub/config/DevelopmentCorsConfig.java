@@ -41,8 +41,7 @@ public class DevelopmentCorsConfig {
                                 "Accept",
                                 "Content-Type",
                                 "Authorization",
-                                "X-XSRF-TOKEN",
-                                "X-Dev-User-Id"
+                                "X-XSRF-TOKEN"
                         )
                         .allowCredentials(true)
                         .maxAge(3600);

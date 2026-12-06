@@ -1,7 +1,7 @@
 
 package com.escapehub.escapehub.evidence;
 
-import com.escapehub.escapehub.config.DevelopmentCurrentUserFilter;
+import com.escapehub.escapehub.auth.security.CurrentUserRequestAttributes;
 import com.escapehub.escapehub.evidence.controller.EvidenceController;
 import com.escapehub.escapehub.evidence.entity.Evidence;
 import com.escapehub.escapehub.evidence.repository.EvidenceRepository;
@@ -42,7 +42,7 @@ import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standal
 class EvidenceDiscoveryConcurrencyTest {
 
     private static final String CURRENT_USER_ATTRIBUTE =
-            DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE;
+            CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE;
 
     @Autowired
     private EvidenceService evidenceService;

@@ -25,7 +25,7 @@ CI uses the `escapehub_test` database and runs on pushes and pull requests to `m
 
 ## Test mission
 
-`src/test/resources/missions/non-linear-acceptance-mission.json`
+`../../../src/test/resources/missions/non-linear-acceptance-mission.json`
 
     Museum Foyer (start)
      ├── West Archive ── Sealed Vault
@@ -43,7 +43,7 @@ Each test imports the mission with a unique mission key, so tests do not affect 
 
 ## External data fixtures
 
-`src/test/resources/fixtures/acceptance/`
+`../../../src/test/resources/fixtures/acceptance`
 
 | File | Used for |
 |---|---|

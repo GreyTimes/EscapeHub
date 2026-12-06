@@ -3,7 +3,6 @@ package com.escapehub.escapehub.auth;
 import com.escapehub.escapehub.auth.entity.AuthSession;
 import com.escapehub.escapehub.auth.repository.AuthSessionRepository;
 import com.escapehub.escapehub.auth.security.TokenService;
-import com.escapehub.escapehub.config.DevelopmentCurrentUserFilter;
 import com.escapehub.escapehub.user.entity.User;
 import com.escapehub.escapehub.user.repository.UserRepository;
 import com.jayway.jsonpath.JsonPath;
@@ -435,7 +434,7 @@ class AuthSecurityIntegrationTest {
         // X-Dev-User-Id must not authenticate requests outside the dev profile.
         mockMvc.perform(get("/api/v1/sessions/active")
                         .header(
-                                DevelopmentCurrentUserFilter.HEADER_NAME,
+                                "X-Dev-User-Id",
                                 userB.id().toString()
                         ))
                 .andExpect(status().isUnauthorized());
@@ -444,7 +443,7 @@ class AuthSecurityIntegrationTest {
         mockMvc.perform(withSession(
                         get("/api/v1/auth/me")
                                 .header(
-                                        DevelopmentCurrentUserFilter.HEADER_NAME,
+                                        "X-Dev-User-Id",
                                         userB.id().toString()
                                 )
                                 .queryParam("userId", userB.id().toString()),
@@ -456,7 +455,7 @@ class AuthSecurityIntegrationTest {
         mockMvc.perform(withSessionAndCsrf(
                         post("/api/v1/teams")
                                 .header(
-                                        DevelopmentCurrentUserFilter.HEADER_NAME,
+                                        "X-Dev-User-Id",
                                         userB.id().toString()
                                 )
                                 .contentType(MediaType.APPLICATION_JSON)

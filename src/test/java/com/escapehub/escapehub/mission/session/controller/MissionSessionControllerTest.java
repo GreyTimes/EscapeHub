@@ -1,6 +1,6 @@
 package com.escapehub.escapehub.mission.session.controller;
 
-import com.escapehub.escapehub.config.DevelopmentCurrentUserFilter;
+import com.escapehub.escapehub.auth.security.CurrentUserRequestAttributes;
 import com.escapehub.escapehub.mission.session.entity.MissionSession;
 import com.escapehub.escapehub.mission.session.entity.SessionMode;
 import com.escapehub.escapehub.mission.session.service.MissionSessionService;
@@ -27,7 +27,7 @@ import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standal
 import com.escapehub.escapehub.mission.session.dto.SessionStateResponse;
 
 class MissionSessionControllerTest {
-    private static final String USER_ATTRIBUTE = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE;
+    private static final String USER_ATTRIBUTE = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE;
 
     private MissionSessionService sessionService;
     private SessionStateService sessionStateService;

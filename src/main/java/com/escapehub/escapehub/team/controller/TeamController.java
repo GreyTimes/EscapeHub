@@ -1,7 +1,7 @@
 
 package com.escapehub.escapehub.team.controller;
 
-import com.escapehub.escapehub.config.DevelopmentCurrentUserFilter;
+import com.escapehub.escapehub.auth.security.CurrentUserRequestAttributes;
 import com.escapehub.escapehub.team.dto.CreateTeamRequest;
 import com.escapehub.escapehub.team.dto.JoinTeamRequest;
 import com.escapehub.escapehub.team.dto.TeamResponse;
@@ -27,7 +27,7 @@ public class TeamController {
     public TeamResponse createTeam(
             @RequestBody CreateTeamRequest request,
             @RequestAttribute(
-                    name = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE,
+                    name = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE,
                     required = false
             ) UUID currentUserId) {
 
@@ -43,7 +43,7 @@ public class TeamController {
     public TeamResponse joinTeam(
             @RequestBody JoinTeamRequest request,
             @RequestAttribute(
-                    name = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE,
+                    name = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE,
                     required = false
             ) UUID currentUserId) {
 

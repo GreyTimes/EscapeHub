@@ -1,6 +1,6 @@
 package com.escapehub.escapehub.mission.acceptance;
 
-import com.escapehub.escapehub.config.DevelopmentCurrentUserFilter;
+import com.escapehub.escapehub.auth.security.CurrentUserRequestAttributes;
 import com.escapehub.escapehub.evidence.entity.Evidence;
 import com.escapehub.escapehub.evidence.repository.EvidenceRepository;
 import com.escapehub.escapehub.evidence.session.SessionEvidenceDiscoveryRepository;
@@ -65,7 +65,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Tag("acceptance")
 abstract class AcceptanceTestSupport {
 
-    static final String CURRENT_USER = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE;
+    static final String CURRENT_USER = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE;
 
     static final String MISSION_RESOURCE = "missions/non-linear-acceptance-mission.json";
     static final String MISSION_KEY_IN_RESOURCE = "\"key\": \"non-linear-acceptance\"";

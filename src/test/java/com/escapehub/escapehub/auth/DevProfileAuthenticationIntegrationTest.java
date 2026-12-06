@@ -1,6 +1,5 @@
 package com.escapehub.escapehub.auth;
 
-import com.escapehub.escapehub.config.DevelopmentCurrentUserFilter;
 import com.escapehub.escapehub.config.DevelopmentDataInitializer;
 import com.escapehub.escapehub.user.entity.User;
 import com.escapehub.escapehub.user.entity.UserRole;
@@ -64,30 +63,7 @@ class DevProfileAuthenticationIntegrationTest {
     }
 
     @Test
-    void devHeaderAuthenticatesUserInDevProfile() throws Exception {
-        User devUser = userRepository.saveAndFlush(
-                new User("Dev Player", UserRole.PLAYER)
-        );
-
-        mockMvc.perform(get("/api/v1/sessions/active")
-                        .header(
-                                DevelopmentCurrentUserFilter.HEADER_NAME,
-                                devUser.getId().toString()
-                        ))
-                .andExpect(status().isNoContent());
-
-        mockMvc.perform(get("/api/v1/auth/me")
-                        .header(
-                                DevelopmentCurrentUserFilter.HEADER_NAME,
-                                devUser.getId().toString()
-                        ))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(devUser.getId().toString()))
-                .andExpect(jsonPath("$.displayName").value("Dev Player"));
-    }
-
-    @Test
-    void cookieAuthenticationTakesPrecedenceOverDevHeaderInDevProfile() throws Exception {
+    void cookieAuthenticationIgnoresLegacyDevelopmentHeaderInDevProfile() throws Exception {
         RegisteredUser registeredUser = registerUser(
                 "dev_cookie_" + uniqueSuffix(),
                 "dev_cookie_" + uniqueSuffix() + "@example.com",
@@ -103,7 +79,7 @@ class DevProfileAuthenticationIntegrationTest {
                                 registeredUser.token()
                         ))
                         .header(
-                                DevelopmentCurrentUserFilter.HEADER_NAME,
+                                "X-Dev-User-Id",
                                 spoofedUserId.toString()
                         ))
                 .andExpect(status().isOk())
@@ -112,7 +88,7 @@ class DevProfileAuthenticationIntegrationTest {
     }
 
     @Test
-    void bearerTokenStillTakesPrecedenceOverDevHeaderInDevProfile() throws Exception {
+    void bearerTokenAuthenticationIgnoresLegacyDevelopmentHeaderInDevProfile() throws Exception {
         RegisteredUser registeredUser = registerUser(
                 "dev_bearer_" + uniqueSuffix(),
                 "dev_bearer_" + uniqueSuffix() + "@example.com",
@@ -128,7 +104,7 @@ class DevProfileAuthenticationIntegrationTest {
                                 "Bearer " + registeredUser.token()
                         )
                         .header(
-                                DevelopmentCurrentUserFilter.HEADER_NAME,
+                                "X-Dev-User-Id",
                                 spoofedUserId.toString()
                         ))
                 .andExpect(status().isOk())
@@ -136,31 +112,42 @@ class DevProfileAuthenticationIntegrationTest {
     }
 
     @Test
-    void invalidAuthenticationCookieDoesNotFallbackToDevHeader() throws Exception {
-        User devUser = userRepository.saveAndFlush(
-                new User("Development Player", UserRole.PLAYER)
-        );
+    void invalidAuthenticationCookieIsRejectedEvenWhenLegacyHeaderIsPresent()
+            throws Exception {
 
-        mockMvc.perform(get("/api/v1/sessions/active")
-                        .cookie(new Cookie(
-                                SESSION_COOKIE,
-                                "invalid-session-token"
-                        ))
-                        .header(
-                                DevelopmentCurrentUserFilter.HEADER_NAME,
-                                devUser.getId().toString()
-                        ))
+        mockMvc.perform(
+                        get("/api/v1/sessions/active")
+                                .cookie(new Cookie(
+                                        SESSION_COOKIE,
+                                        "invalid-session-token"
+                                ))
+                                .header(
+                                        "X-Dev-User-Id",
+                                        UUID.randomUUID().toString()
+                                )
+                )
                 .andExpect(status().isUnauthorized());
     }
 
     @Test
-    void invalidDevHeaderReturnsBadRequestInDevProfile() throws Exception {
-        mockMvc.perform(get("/api/v1/sessions/active")
-                        .header(
-                                DevelopmentCurrentUserFilter.HEADER_NAME,
-                                "not-a-uuid"
-                        ))
-                .andExpect(status().isBadRequest());
+    void registeredCookieAuthenticatesActiveSessionRequestInDevProfile() throws Exception {
+        String suffix = uniqueSuffix();
+
+        RegisteredUser registeredUser = registerUser(
+                "active_cookie_" + suffix,
+                "active_cookie_" + suffix + "@example.com",
+                "StrongPass123!",
+                "Active Session Cookie User"
+        );
+
+        mockMvc.perform(
+                        get("/api/v1/sessions/active")
+                                .cookie(new Cookie(
+                                        SESSION_COOKIE,
+                                        registeredUser.token()
+                                ))
+                )
+                .andExpect(status().isNoContent());
     }
 
     private RegisteredUser registerUser(

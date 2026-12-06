@@ -1,6 +1,6 @@
 package com.escapehub.escapehub.mission.map.controller;
 
-import com.escapehub.escapehub.config.DevelopmentCurrentUserFilter;
+import com.escapehub.escapehub.auth.security.CurrentUserRequestAttributes;
 import com.escapehub.escapehub.mission.map.dto.MapNodeResponse;
 import com.escapehub.escapehub.mission.map.dto.MapPlayerResponse;
 import com.escapehub.escapehub.mission.map.dto.MapResponse;
@@ -25,7 +25,7 @@ import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standal
 
 class MissionMapControllerTest {
 
-    private static final String USER_ATTRIBUTE = DevelopmentCurrentUserFilter.CURRENT_USER_ID_ATTRIBUTE;
+    private static final String USER_ATTRIBUTE = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE;
 
     private MissionMapService missionMapService;
     private MockMvc mockMvc;
