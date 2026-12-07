@@ -1,4 +1,3 @@
-
 package com.escapehub.escapehub.mission.definition.importer;
 
 import com.escapehub.escapehub.evidence.entity.Evidence;
@@ -24,6 +23,8 @@ import com.escapehub.escapehub.puzzle.entity.Puzzle;
 import com.escapehub.escapehub.puzzle.entity.PuzzleType;
 import com.escapehub.escapehub.puzzle.handler.ExternalDataPuzzleConfiguration;
 import com.escapehub.escapehub.puzzle.repository.PuzzleRepository;
+import com.escapehub.escapehub.puzzle.collaborative.entity.PuzzleContribution;
+import com.escapehub.escapehub.puzzle.collaborative.repository.PuzzleContributionRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,6 +49,7 @@ public class MissionImportService {
     private final NodeUnlockConditionRepository nodeUnlockConditionRepository;
     private final MissionDefinitionValidator validator;
     private final ApplicationEventPublisher eventPublisher;
+    private final PuzzleContributionRepository contributionRepository;
 
     public MissionImportService(
             MissionRepository missionRepository,
@@ -60,7 +62,8 @@ public class MissionImportService {
             NodeUnlockRuleRepository nodeUnlockRuleRepository,
             NodeUnlockConditionRepository nodeUnlockConditionRepository,
             MissionDefinitionValidator validator,
-            ApplicationEventPublisher eventPublisher
+            ApplicationEventPublisher eventPublisher,
+            PuzzleContributionRepository contributionRepository
     ) {
         this.missionRepository = missionRepository;
         this.missionVersionRepository = missionVersionRepository;
@@ -73,6 +76,7 @@ public class MissionImportService {
         this.nodeUnlockConditionRepository = nodeUnlockConditionRepository;
         this.validator = validator;
         this.eventPublisher = eventPublisher;
+        this.contributionRepository = contributionRepository;
     }
 
     @Transactional
@@ -170,7 +174,8 @@ public class MissionImportService {
             connectionRepository.save(connection);
         }
 
-        // Import both QUESTION and EXTERNAL_DATA puzzles.
+
+// Import QUESTION, EXTERNAL_DATA and COLLABORATIVE puzzles.
         for (MissionDefinitionDocument.PuzzleData puzzleData
                 : safe(definition.puzzles())) {
 
@@ -196,8 +201,39 @@ public class MissionImportService {
                 );
             }
 
-            puzzleRepository.save(puzzle);
+            if (puzzleData.type() == PuzzleType.COLLABORATIVE) {
+                puzzle.setRequiredPlayers(
+                        puzzleData.collaborativeConfig().requiredPlayers()
+                );
+            }
+
+            Puzzle savedPuzzle = puzzleRepository.save(puzzle);
+
+            if (puzzleData.type() == PuzzleType.COLLABORATIVE) {
+                List<PuzzleContribution> contributions = new ArrayList<>();
+
+                List<MissionDefinitionDocument.ContributionData> configuredContributions =
+                        safe(puzzleData.collaborativeConfig().contributions());
+
+                for (int i = 0; i < configuredContributions.size(); i++) {
+                    MissionDefinitionDocument.ContributionData contribution =
+                            configuredContributions.get(i);
+
+                    contributions.add(
+                            new PuzzleContribution(
+                                    savedPuzzle.getId(),
+                                    contribution.key(),
+                                    contribution.question(),
+                                    contribution.correctAnswer(),
+                                    i
+                            )
+                    );
+                }
+
+                contributionRepository.saveAll(contributions);
+            }
         }
+
 
         for (MissionDefinitionDocument.EvidenceData evidenceData
                 : safe(definition.evidence())) {
@@ -290,6 +326,10 @@ public class MissionImportService {
     ) {
         if (puzzleData.type() == PuzzleType.QUESTION) {
             return puzzleData.correctAnswer();
+        }
+
+        if (puzzleData.type() == PuzzleType.COLLABORATIVE) {
+            return null;
         }
 
         ExternalDataPuzzleConfiguration config =

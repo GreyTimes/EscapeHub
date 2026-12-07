@@ -49,16 +49,16 @@ public record MissionDefinitionDocument(
             Boolean finalPuzzle,
             List<String> requiredEvidence,
             PuzzleType type,
-            ExternalDataPuzzleConfiguration externalConfig
+            ExternalDataPuzzleConfiguration externalConfig,
+            CollaborativePuzzleConfiguration collaborativeConfig
     ) {
         public PuzzleData {
-            // Existing mission JSON without a type remains a QUESTION puzzle.
             if (type == null) {
                 type = PuzzleType.QUESTION;
             }
         }
 
-        // Backward-compatible constructor used by existing mission definitions.
+        // Backward-compatible constructor.
         public PuzzleData(
                 String key,
                 String node,
@@ -74,11 +74,12 @@ public record MissionDefinitionDocument(
                     finalPuzzle,
                     null,
                     PuzzleType.QUESTION,
+                    null,
                     null
             );
         }
 
-        // Backward-compatible constructor used by definitions with required evidence.
+        // Backward-compatible constructor with required evidence.
         public PuzzleData(
                 String key,
                 String node,
@@ -95,9 +96,47 @@ public record MissionDefinitionDocument(
                     finalPuzzle,
                     requiredEvidence,
                     PuzzleType.QUESTION,
+                    null,
                     null
             );
         }
+
+        // Backward-compatible constructor for existing external puzzles.
+        public PuzzleData(
+                String key,
+                String node,
+                String question,
+                String correctAnswer,
+                Boolean finalPuzzle,
+                List<String> requiredEvidence,
+                PuzzleType type,
+                ExternalDataPuzzleConfiguration externalConfig
+        ) {
+            this(
+                    key,
+                    node,
+                    question,
+                    correctAnswer,
+                    finalPuzzle,
+                    requiredEvidence,
+                    type,
+                    externalConfig,
+                    null
+            );
+        }
+    }
+
+    public record CollaborativePuzzleConfiguration(
+            Integer requiredPlayers,
+            List<ContributionData> contributions
+    ) {
+    }
+
+    public record ContributionData(
+            String key,
+            String question,
+            String correctAnswer
+    ) {
     }
 
     public record EvidenceData(

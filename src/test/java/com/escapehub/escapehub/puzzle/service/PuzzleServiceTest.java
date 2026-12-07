@@ -258,6 +258,108 @@ class PuzzleServiceTest {
     }
 
     @Test
+    void soloModeHidesCollaborativePuzzlesButKeepsOtherTypes() {
+        Puzzle questionPuzzle = puzzle(false);
+
+        Puzzle external = externalPuzzle();
+        UUID externalPuzzleId = UUID.randomUUID();
+        external.setId(externalPuzzleId);
+
+        Puzzle collaborative = new Puzzle(
+                nodeId,
+                "team-cooperation",
+                "Combine your findings.",
+                null,
+                false
+        );
+        UUID collaborativePuzzleId = UUID.randomUUID();
+        collaborative.setId(collaborativePuzzleId);
+        collaborative.setType(PuzzleType.COLLABORATIVE);
+
+        when(sessionRepository.findById(sessionId))
+                .thenReturn(Optional.of(session));
+
+        when(memberRepository.findBySessionIdAndUserId(sessionId, userId))
+                .thenReturn(Optional.of(member));
+
+        when(missionNodeRepository.findById(nodeId))
+                .thenReturn(Optional.of(node));
+
+        when(puzzleRepository.findByNodeId(nodeId))
+                .thenReturn(List.of(questionPuzzle, external, collaborative));
+
+        when(progressRepository.findBySessionIdAndPuzzleIdIn(
+                sessionId,
+                List.of(puzzleId, externalPuzzleId)
+        )).thenReturn(List.of());
+
+        List<PuzzleResponse> result =
+                service.getPuzzlesForNode(sessionId, nodeId, userId);
+
+        assertEquals(2, result.size());
+
+        assertTrue(result.stream().anyMatch(p -> p.id().equals(puzzleId)));
+        assertTrue(result.stream().anyMatch(p -> p.id().equals(externalPuzzleId)));
+        assertFalse(result.stream().anyMatch(
+                p -> p.id().equals(collaborativePuzzleId)
+        ));
+
+        verify(progressRepository).findBySessionIdAndPuzzleIdIn(
+                sessionId,
+                List.of(puzzleId, externalPuzzleId)
+        );
+    }
+
+    @Test
+    void teamModeCanSeeCollaborativePuzzles() {
+        session = new MissionSession(
+                missionVersionId,
+                SessionMode.TEAM,
+                UUID.randomUUID(),
+                userId
+        );
+        session.setId(sessionId);
+
+        Puzzle questionPuzzle = puzzle(false);
+
+        Puzzle collaborative = new Puzzle(
+                nodeId,
+                "team-cooperation",
+                "Combine your findings.",
+                null,
+                false
+        );
+        UUID collaborativePuzzleId = UUID.randomUUID();
+        collaborative.setId(collaborativePuzzleId);
+        collaborative.setType(PuzzleType.COLLABORATIVE);
+
+        when(sessionRepository.findById(sessionId))
+                .thenReturn(Optional.of(session));
+
+        when(memberRepository.findBySessionIdAndUserId(sessionId, userId))
+                .thenReturn(Optional.of(member));
+
+        when(missionNodeRepository.findById(nodeId))
+                .thenReturn(Optional.of(node));
+
+        when(puzzleRepository.findByNodeId(nodeId))
+                .thenReturn(List.of(questionPuzzle, collaborative));
+
+        when(progressRepository.findBySessionIdAndPuzzleIdIn(
+                sessionId,
+                List.of(puzzleId, collaborativePuzzleId)
+        )).thenReturn(List.of());
+
+        List<PuzzleResponse> result =
+                service.getPuzzlesForNode(sessionId, nodeId, userId);
+
+        assertEquals(2, result.size());
+        assertTrue(result.stream().anyMatch(
+                p -> p.id().equals(collaborativePuzzleId)
+        ));
+    }
+
+    @Test
     void correctFinalAnswerWithMissingEvidenceDoesNotCompleteMission() {
         Puzzle puzzle = finalPuzzleRequiring("catalogue-card", "signed-note");
         Evidence card = evidence("catalogue-card", "Catalogue Card");
