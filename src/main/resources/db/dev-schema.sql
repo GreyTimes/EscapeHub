@@ -8,3 +8,9 @@
 
 ALTER TABLE IF EXISTS public.mission_sessions
     ADD COLUMN IF NOT EXISTS state_version BIGINT NOT NULL DEFAULT 0;
+
+-- Collaborative puzzles store answers in their individual contributions.
+-- Their parent puzzle does not need a correct_answer.
+
+ALTER TABLE IF EXISTS public.puzzles
+    ALTER COLUMN correct_answer DROP NOT NULL;

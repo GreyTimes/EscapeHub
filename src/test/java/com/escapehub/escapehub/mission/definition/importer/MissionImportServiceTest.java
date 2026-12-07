@@ -17,6 +17,7 @@ import com.escapehub.escapehub.mission.definition.repository.NodeUnlockRuleRepos
 import com.escapehub.escapehub.mission.map.entity.MissionNode;
 import com.escapehub.escapehub.mission.map.repository.MissionNodeRepository;
 import com.escapehub.escapehub.mission.map.repository.NodeConnectionRepository;
+import com.escapehub.escapehub.puzzle.collaborative.repository.PuzzleContributionRepository;
 import com.escapehub.escapehub.puzzle.entity.Puzzle;
 import com.escapehub.escapehub.puzzle.entity.PuzzleType;
 import com.escapehub.escapehub.puzzle.handler.ExternalDataPuzzleConfiguration;
@@ -79,6 +80,10 @@ class MissionImportServiceTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private PuzzleContributionRepository contributionRepository;
+
+
     private MissionImportService importService;
 
     private final UUID missionId = UUID.randomUUID();
@@ -99,7 +104,8 @@ class MissionImportServiceTest {
                 nodeUnlockRuleRepository,
                 nodeUnlockConditionRepository,
                 validator,
-                eventPublisher
+                eventPublisher,
+                contributionRepository
         );
 
         mission = new Mission();

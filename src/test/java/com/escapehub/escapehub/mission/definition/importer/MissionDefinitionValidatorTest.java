@@ -176,6 +176,104 @@ class MissionDefinitionValidatorTest {
     }
 
     @Test
+    void acceptsValidCollaborativePuzzleDefinition() {
+        MissionDefinitionDocument document =
+                collaborativeDocument(
+                        2,
+                        List.of(
+                                new MissionDefinitionDocument.ContributionData(
+                                        "ledger",
+                                        "What year appears in the ledger?",
+                                        "1894"
+                                ),
+                                new MissionDefinitionDocument.ContributionData(
+                                        "letter",
+                                        "What surname appears in the letter?",
+                                        "Blackwood"
+                                )
+                        )
+                );
+
+        assertDoesNotThrow(() -> validator.validate(document));
+    }
+
+    @Test
+    void rejectsCollaborativePuzzleWithOnlyOneRequiredPlayer() {
+        MissionDefinitionDocument document =
+                collaborativeDocument(
+                        1,
+                        List.of(
+                                new MissionDefinitionDocument.ContributionData(
+                                        "ledger",
+                                        "Read the ledger.",
+                                        "1894"
+                                )
+                        )
+                );
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+
+        assertTrue(exception.getMessage().contains("requiredPlayers"));
+    }
+
+    @Test
+    void rejectsCollaborativePuzzleWithInsufficientContributions() {
+        MissionDefinitionDocument document =
+                collaborativeDocument(
+                        3,
+                        List.of(
+                                new MissionDefinitionDocument.ContributionData(
+                                        "ledger",
+                                        "Read the ledger.",
+                                        "1894"
+                                ),
+                                new MissionDefinitionDocument.ContributionData(
+                                        "letter",
+                                        "Read the letter.",
+                                        "Blackwood"
+                                )
+                        )
+                );
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+
+        assertTrue(exception.getMessage().contains("count must equal requiredPlayers"));
+    }
+
+    @Test
+    void rejectsCollaborativePuzzleWithDuplicateContributionKeys() {
+        MissionDefinitionDocument document =
+                collaborativeDocument(
+                        2,
+                        List.of(
+                                new MissionDefinitionDocument.ContributionData(
+                                        "ledger",
+                                        "Read the ledger.",
+                                        "1894"
+                                ),
+                                new MissionDefinitionDocument.ContributionData(
+                                        "ledger",
+                                        "Read the second ledger.",
+                                        "1895"
+                                )
+                        )
+                );
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+
+        assertTrue(exception.getMessage().contains("Duplicate contribution key"));
+    }
+
+    @Test
     void rejectsUnknownUnlockTargetNode() {
         assertInvalidRule(
                 new MissionDefinitionDocument.UnlockRuleData(
@@ -301,6 +399,40 @@ class MissionDefinitionValidatorTest {
         assertTrue(
                 exception.getMessage().contains(expectedMessage),
                 exception.getMessage()
+        );
+    }
+
+    private MissionDefinitionDocument collaborativeDocument(
+            Integer requiredPlayers,
+            List<MissionDefinitionDocument.ContributionData> contributions
+    ) {
+        MissionDefinitionDocument base = validDocument(List.of());
+
+        MissionDefinitionDocument.PuzzleData puzzle =
+                new MissionDefinitionDocument.PuzzleData(
+                        "team-investigation",
+                        "entry",
+                        "Work together to investigate.",
+                        null,
+                        false,
+                        List.of(),
+                        PuzzleType.COLLABORATIVE,
+                        null,
+                        new MissionDefinitionDocument.CollaborativePuzzleConfiguration(
+                                requiredPlayers,
+                                contributions
+                        )
+                );
+
+        return new MissionDefinitionDocument(
+                base.schemaVersion(),
+                base.mission(),
+                base.nodes(),
+                base.connections(),
+                List.of(puzzle),
+                base.evidence(),
+                base.inventoryItems(),
+                base.unlockRules()
         );
     }
 

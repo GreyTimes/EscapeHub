@@ -32,8 +32,15 @@ public class Puzzle {
     @Column(name = "question", nullable = false, columnDefinition = "TEXT")
     private String question;
 
-    @Column(name = "correct_answer", nullable = false)
+    /**
+     * Null for COLLABORATIVE puzzles.
+     * Their expected answers belong to individual contributions.
+     */
+    @Column(name = "correct_answer", columnDefinition = "TEXT")
     private String correctAnswer;
+
+    @Column(name = "required_players")
+    private Integer requiredPlayers;
 
     @Column(name = "final_puzzle", nullable = false)
     private boolean finalPuzzle;
@@ -221,5 +228,13 @@ public class Puzzle {
 
     public void setExternalCaseInsensitive(boolean externalCaseInsensitive) {
         this.externalCaseInsensitive = externalCaseInsensitive;
+    }
+
+    public Integer getRequiredPlayers() {
+        return requiredPlayers;
+    }
+
+    public void setRequiredPlayers(Integer requiredPlayers) {
+        this.requiredPlayers = requiredPlayers;
     }
 }

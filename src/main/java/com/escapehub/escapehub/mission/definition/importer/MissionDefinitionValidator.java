@@ -222,14 +222,53 @@ public class MissionDefinitionValidator {
                                         + "for a QUESTION puzzle."
                         );
                     }
+
+                    if (puzzle.collaborativeConfig() != null) {
+                        errors.add(
+                                path + ".collaborativeConfig must not be provided "
+                                        + "for a QUESTION puzzle."
+                        );
+                    }
                 }
 
-                case EXTERNAL_DATA -> validateExternalConfiguration(
-                        puzzle.externalConfig(),
-                        path + ".externalConfig",
-                        errors
-                );
+                case EXTERNAL_DATA -> {
+                    validateExternalConfiguration(
+                            puzzle.externalConfig(),
+                            path + ".externalConfig",
+                            errors
+                    );
+
+                    if (puzzle.collaborativeConfig() != null) {
+                        errors.add(
+                                path + ".collaborativeConfig must not be provided "
+                                        + "for an EXTERNAL_DATA puzzle."
+                        );
+                    }
+                }
+
+                case COLLABORATIVE -> {
+                    if (puzzle.correctAnswer() != null) {
+                        errors.add(
+                                path + ".correctAnswer must not be provided "
+                                        + "for a COLLABORATIVE puzzle."
+                        );
+                    }
+
+                    if (puzzle.externalConfig() != null) {
+                        errors.add(
+                                path + ".externalConfig must not be provided "
+                                        + "for a COLLABORATIVE puzzle."
+                        );
+                    }
+
+                    validateCollaborativeConfiguration(
+                            puzzle.collaborativeConfig(),
+                            path + ".collaborativeConfig",
+                            errors
+                    );
+                }
             }
+
 
             addUniqueKey(puzzle.key(), "puzzle", keys, errors);
         }
@@ -318,6 +357,94 @@ public class MissionDefinitionValidator {
             }
         }
     }
+
+
+    private void validateCollaborativeConfiguration(
+            CollaborativePuzzleConfiguration config,
+            String path,
+            List<String> errors
+    ) {
+        if (config == null) {
+            errors.add(
+                    path + " is required for a COLLABORATIVE puzzle."
+            );
+            return;
+        }
+
+        Integer requiredPlayers = config.requiredPlayers();
+
+        if (requiredPlayers == null || requiredPlayers < 2) {
+            errors.add(
+                    path + ".requiredPlayers must be at least 2."
+            );
+        }
+
+        List<ContributionData> contributions =
+                safe(config.contributions());
+
+        if (contributions.isEmpty()) {
+            errors.add(
+                    path + ".contributions must contain at least one contribution."
+            );
+            return;
+        }
+
+        if (requiredPlayers != null
+                && contributions.size() != requiredPlayers) {
+            errors.add(
+                    path + ".contributions count must equal requiredPlayers."
+            );
+        }
+
+        Set<String> contributionKeys = new HashSet<>();
+
+        for (int i = 0; i < contributions.size(); i++) {
+            ContributionData contribution = contributions.get(i);
+
+            String contributionPath =
+                    path + ".contributions[" + i + "]";
+
+            if (contribution == null) {
+                errors.add(contributionPath + " must not be null.");
+                continue;
+            }
+
+            requireText(
+                    contribution.key(),
+                    contributionPath + ".key",
+                    errors
+            );
+
+            requireText(
+                    contribution.question(),
+                    contributionPath + ".question",
+                    errors
+            );
+
+            requireText(
+                    contribution.correctAnswer(),
+                    contributionPath + ".correctAnswer",
+                    errors
+            );
+
+            if (contribution.key() != null
+                    && contribution.key().length() > 100) {
+                errors.add(
+                        contributionPath + ".key must be at most 100 characters."
+                );
+            }
+
+            if (contribution.key() != null
+                    && !contribution.key().isBlank()
+                    && !contributionKeys.add(contribution.key())) {
+                errors.add(
+                        "Duplicate contribution key: "
+                                + contribution.key() + "."
+                );
+            }
+        }
+    }
+
 
     private Set<String> validateEvidenceKeys(
             List<EvidenceData> evidence,

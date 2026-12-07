@@ -95,6 +95,12 @@ public class PuzzleService {
 
         List<Puzzle> puzzles = puzzleRepository.findByNodeId(nodeId);
 
+        if (session.getMode().name().equals("SOLO")) {
+            puzzles = puzzles.stream()
+                    .filter(puzzle -> puzzle.getType() != PuzzleType.COLLABORATIVE)
+                    .toList();
+        }
+
         if (puzzles.isEmpty()) {
             return List.of();
         }
@@ -253,6 +259,13 @@ public class PuzzleService {
                 ));
 
         requirePlayerInRoom(member, node.getId());
+
+        if (puzzle.getType() == PuzzleType.COLLABORATIVE) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Collaborative puzzles must be answered through their contribution endpoint."
+            );
+        }
 
         MissionSession activeSession = puzzle.isFinalPuzzle()
                 ? lockActiveSession(sessionId)
