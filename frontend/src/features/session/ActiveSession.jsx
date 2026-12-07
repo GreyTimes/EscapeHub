@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import {
     abandonSession,
     getSession,
     MISSION_COMPLETED_EVENT
 } from '../../services/sessionApi';
+
+import useSessionSync from '../../hooks/useSessionSync';
 
 import InvestigationMap from '../exploration/InvestigationMap';
 import EvidenceJournal from '../evidence/EvidenceJournal';
@@ -16,8 +18,6 @@ import {
 } from '../inventory/inventoryApi';
 
 import '../../styles/game.css';
-
-const STATUS_REFRESH_MS = 10000;
 
 function ActiveSession({
                            session,
@@ -69,28 +69,49 @@ function ActiveSession({
         }
     }, [sessionId, isActive]);
 
+    const refreshSessionStatus = useCallback(async () => {
+        if (!sessionId) {
+            return;
+        }
+
+        try {
+            const latest = await getSession(sessionId);
+            if (latest) {
+                setCurrentSession(latest);
+            }
+        } catch {
+            // Ignore transient refresh errors
+        }
+    }, [sessionId]);
+
+    const handleRemoteStateChange = useCallback(
+        (remoteState) => {
+            setJournalRefreshTrigger((previous) => previous + 1);
+
+            if (
+                remoteState?.status &&
+                remoteState.status !== currentSession.status
+            ) {
+                refreshSessionStatus();
+            }
+        },
+        [currentSession.status, refreshSessionStatus]
+    );
+
+    const { syncVersion, triggerSync } = useSessionSync({
+        sessionId,
+        enabled: isActive,
+        onStateChange: handleRemoteStateChange
+    });
+
     useEffect(() => {
         if (!isActive) {
             return undefined;
         }
 
-        let cancelled = false;
-
-        async function refreshStatus() {
-            try {
-                const latest = await getSession(sessionId);
-
-                if (!cancelled && latest) {
-                    setCurrentSession(latest);
-                }
-            } catch {
-                return;
-            }
-        }
-
         function handleMissionCompleted(event) {
             if (event.detail?.sessionId === sessionId) {
-                refreshStatus();
+                refreshSessionStatus();
             }
         }
 
@@ -99,22 +120,13 @@ function ActiveSession({
             handleMissionCompleted
         );
 
-        const intervalId = window.setInterval(
-            refreshStatus,
-            STATUS_REFRESH_MS
-        );
-
         return () => {
-            cancelled = true;
-
             window.removeEventListener(
                 MISSION_COMPLETED_EVENT,
                 handleMissionCompleted
             );
-
-            window.clearInterval(intervalId);
         };
-    }, [sessionId, isActive]);
+    }, [sessionId, isActive, refreshSessionStatus]);
 
     async function handleAbandon() {
         setError(null);
@@ -132,6 +144,7 @@ function ActiveSession({
 
     function handleProgressChanged() {
         setJournalRefreshTrigger((previous) => previous + 1);
+        triggerSync();
     }
 
     if (currentSession.status === 'COMPLETED') {
@@ -228,6 +241,7 @@ function ActiveSession({
                     inventoryFull={inventory.length >= INVENTORY_SLOTS}
                     onInventoryChanged={loadInventory}
                     onProgressChanged={handleProgressChanged}
+                    syncVersion={syncVersion}
                 />
             )}
 

@@ -19,6 +19,16 @@ export function getSession(sessionId) {
     return apiRequest(`/sessions/${sessionId}`);
 }
 
+// GET /api/v1/sessions/{sessionId}/state?sinceVersion=...
+export function getSessionState(sessionId, sinceVersion = null) {
+    const query =
+        sinceVersion !== null && sinceVersion !== undefined
+            ? `?sinceVersion=${encodeURIComponent(sinceVersion)}`
+            : '';
+
+    return apiRequest(`/sessions/${sessionId}/state${query}`);
+}
+
 // GET /api/v1/sessions/active
 export function getActiveSession() {
     return apiRequest('/sessions/active');

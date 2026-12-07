@@ -72,6 +72,26 @@ function useRoomPuzzles({
         }
     }, [sessionId, roomId]);
 
+    const syncPuzzles = useCallback(async () => {
+        if (!sessionId || !roomId) {
+            return;
+        }
+
+        const requestVersion = requestVersionRef.current;
+
+        try {
+            const data = await getRoomPuzzles(sessionId, roomId);
+
+            if (requestVersion !== requestVersionRef.current) {
+                return;
+            }
+
+            setPuzzles(data ?? []);
+        } catch {
+            // Transient sync errors are ignored; polling will retry automatically
+        }
+    }, [sessionId, roomId]);
+
     // Load puzzles whenever the session or room changes.
     useEffect(() => {
         setPuzzles([]);
@@ -186,7 +206,8 @@ function useRoomPuzzles({
 
         handleAnswerChange,
         submitAnswer,
-        reloadPuzzles: loadPuzzles
+        reloadPuzzles: loadPuzzles,
+        syncPuzzles
     };
 }
 
