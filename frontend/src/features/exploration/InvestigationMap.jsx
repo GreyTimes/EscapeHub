@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
     getSessionMap,
@@ -69,7 +69,8 @@ function InvestigationMap({
                               sessionId,
                               inventoryFull,
                               onInventoryChanged,
-                              onProgressChanged
+                              onProgressChanged,
+                              syncVersion = 0
                           }) {
     const [mapData, setMapData] = useState(null);
     const [selectedNodeId, setSelectedNodeId] = useState(null);
@@ -112,6 +113,49 @@ function InvestigationMap({
             loadMap();
         }
     }, [sessionId]);
+
+    const syncPuzzlesRef = useRef(puzzleState.syncPuzzles);
+
+    useEffect(() => {
+        syncPuzzlesRef.current = puzzleState.syncPuzzles;
+    }, [puzzleState.syncPuzzles]);
+
+    useEffect(() => {
+        if (!sessionId || syncVersion === 0) {
+            return undefined;
+        }
+
+        let cancelled = false;
+
+        async function syncMapAndPuzzles() {
+            try {
+                const data = await getSessionMap(sessionId);
+
+                if (cancelled || !data) {
+                    return;
+                }
+
+                setMapData(data);
+                setSelectedNodeId((previous) => {
+                    if (data.nodes?.some((node) => node.id === previous)) {
+                        return previous;
+                    }
+
+                    return data.currentNodeId ?? data.nodes?.[0]?.id ?? null;
+                });
+
+                await syncPuzzlesRef.current?.();
+            } catch {
+                // Keep existing map state on temporary network failure
+            }
+        }
+
+        syncMapAndPuzzles();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [sessionId, syncVersion]);
 
     function handleSelectNode(nodeId) {
         setError(null);
