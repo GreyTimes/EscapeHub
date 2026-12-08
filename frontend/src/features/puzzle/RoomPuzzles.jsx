@@ -1,16 +1,40 @@
+import GameState from '../../components/GameState';
+
 function RoomPuzzles({ puzzleState }) {
+    if (!puzzleState) {
+        return (
+            <div className="room-section room-puzzles">
+                <h4>Room Puzzles</h4>
+
+                <GameState
+                    variant="unavailable"
+                    title="Puzzles unavailable"
+                    message="Puzzle information is not available for this room."
+                />
+            </div>
+        );
+    }
+
     const {
         puzzles = [],
         answers = {},
         results = {},
         submissionErrors = {},
+
+        available = true,
         loading = false,
         loadError = null,
+
+        contextLoading = loading,
+        contextLoadError = loadError,
+        hasCurrentContextData = true,
+
         submittingId = null,
+
         handleAnswerChange,
         submitAnswer,
         reloadPuzzles
-    } = puzzleState ?? {};
+    } = puzzleState;
 
     // Until the Backend DTO exposes the type field,
     // missing types are treated as existing QUESTION puzzles.
@@ -19,23 +43,61 @@ function RoomPuzzles({ puzzleState }) {
             puzzle.type == null || puzzle.type === 'QUESTION'
     );
 
-    if (loading && puzzles.length === 0) {
-        return <p>Loading room puzzles...</p>;
-    }
-
-    if (loadError && puzzles.length === 0) {
+    if (!available) {
         return (
             <div className="room-section room-puzzles">
                 <h4>Room Puzzles</h4>
 
-                <p role="alert">{loadError}</p>
+                <GameState
+                    variant="unavailable"
+                    title="Puzzles unavailable"
+                    message="Select an available room to view its puzzles."
+                />
+            </div>
+        );
+    }
 
-                <button
-                    type="button"
-                    onClick={reloadPuzzles}
-                >
-                    Retry
-                </button>
+    // A previous room's puzzles must never be shown
+    // while the current room is loading.
+    if (!hasCurrentContextData) {
+        if (contextLoading) {
+            return (
+                <div className="room-section room-puzzles">
+                    <h4>Room Puzzles</h4>
+
+                    <GameState
+                        variant="loading"
+                        message="Loading room puzzles..."
+                    />
+                </div>
+            );
+        }
+
+        if (contextLoadError) {
+            return (
+                <div className="room-section room-puzzles">
+                    <h4>Room Puzzles</h4>
+
+                    <GameState
+                        variant="error"
+                        title="Unable to load puzzles"
+                        message={contextLoadError}
+                        actionLabel="Retry"
+                        onAction={reloadPuzzles}
+                    />
+                </div>
+            );
+        }
+
+        return (
+            <div className="room-section room-puzzles">
+                <h4>Room Puzzles</h4>
+
+                <GameState
+                    variant="unavailable"
+                    title="Puzzle data unavailable"
+                    message="Puzzle information could not be retrieved for this room."
+                />
             </div>
         );
     }
@@ -44,35 +106,47 @@ function RoomPuzzles({ puzzleState }) {
         <div className="room-section room-puzzles">
             <h4>Room Puzzles</h4>
 
-            {loadError && (
-                <div>
-                    <p role="alert">{loadError}</p>
-
-                    <button
-                        type="button"
-                        onClick={reloadPuzzles}
-                        disabled={loading}
-                    >
-                        {loading ? 'Refreshing...' : 'Retry'}
-                    </button>
-                </div>
+            {contextLoadError && (
+                <GameState
+                    variant="error"
+                    message={contextLoadError}
+                    actionLabel="Retry"
+                    onAction={reloadPuzzles}
+                    compact
+                />
             )}
 
-            {loading && puzzles.length > 0 && (
-                <p>Refreshing puzzles...</p>
+            {contextLoading && (
+                <GameState
+                    variant="loading"
+                    message="Refreshing puzzles..."
+                    compact
+                />
             )}
 
             {questionPuzzles.length === 0 ? (
-                <p>
-                    There are no classic QUESTION puzzles in this room.
-                </p>
+                <GameState
+                    variant="empty"
+                    title={
+                        puzzles.length > 0
+                            ? 'No classic puzzles in this room'
+                            : 'No puzzles available'
+                    }
+                    message={
+                        puzzles.length > 0
+                            ? 'This room does not contain any classic question puzzles.'
+                            : 'There are currently no puzzles available in this room.'
+                    }
+                />
             ) : (
                 questionPuzzles.map((puzzle) => {
                     const result = results[puzzle.id];
+
                     const submissionError =
                         submissionErrors[puzzle.id];
 
                     const isSolved = puzzle.solved;
+
                     const isSubmitting =
                         submittingId === puzzle.id;
 

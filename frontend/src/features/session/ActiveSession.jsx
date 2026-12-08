@@ -33,7 +33,7 @@ function ActiveSession({
     const [error, setError] = useState(null);
 
     const [inventory, setInventory] = useState([]);
-    const [inventoryLoading, setInventoryLoading] = useState(false);
+    const [inventoryLoading, setInventoryLoading] = useState(true);
     const [inventoryError, setInventoryError] = useState(null);
 
     const [journalRefreshTrigger, setJournalRefreshTrigger] = useState(0);

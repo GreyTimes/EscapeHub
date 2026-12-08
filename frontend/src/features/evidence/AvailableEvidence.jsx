@@ -1,19 +1,48 @@
-import { useEffect, useState } from 'react';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+
 import {
     getAvailableRoomEvidence,
     discoverEvidence
 } from './evidenceApi';
 
+import GameState from '../../components/GameState';
+
 function AvailableEvidence({ sessionId, roomId, onProgressChanged }) {
     const [evidence, setEvidence] = useState([]);
     const [loading, setLoading] = useState(true);
     const [discoveringId, setDiscoveringId] = useState(null);
-    const [error, setError] = useState(null);
+
+    const [loadError, setLoadError] = useState(null);
+    const [actionError, setActionError] = useState(null);
     const [message, setMessage] = useState(null);
 
-    async function loadEvidence() {
+    const [loadedKey, setLoadedKey] = useState(null);
+
+    const requestVersionRef = useRef(0);
+
+    const requestKey = sessionId && roomId
+        ? JSON.stringify([sessionId, roomId])
+        : null;
+
+    const loadEvidence = useCallback(async () => {
+        const requestVersion = ++requestVersionRef.current;
+
+        if (!sessionId || !roomId) {
+            setEvidence([]);
+            setLoadedKey(null);
+            setLoadError(null);
+            setActionError(null);
+            setMessage(null);
+            setDiscoveringId(null);
+            setLoading(false);
+            return;
+        }
+
         setLoading(true);
-        setError(null);
+        setLoadError(null);
+        setActionError(null);
+        setMessage(null);
 
         try {
             const result = await getAvailableRoomEvidence(
@@ -21,23 +50,42 @@ function AvailableEvidence({ sessionId, roomId, onProgressChanged }) {
                 roomId
             );
 
-            setEvidence(result ?? []);
+            if (requestVersion !== requestVersionRef.current) {
+                return;
+            }
+
+            setEvidence(Array.isArray(result) ? result : []);
+            setLoadedKey(requestKey);
         } catch (requestError) {
-            setError(requestError.message);
+            if (requestVersion !== requestVersionRef.current) {
+                return;
+            }
+
+            setEvidence([]);
+            setLoadedKey(requestKey);
+            setLoadError(
+                requestError.message || 'Failed to load available evidence.'
+            );
         } finally {
-            setLoading(false);
+            if (requestVersion === requestVersionRef.current) {
+                setLoading(false);
+            }
         }
-    }
+    }, [sessionId, roomId, requestKey]);
 
     useEffect(() => {
-        if (sessionId && roomId) {
-            loadEvidence();
-        }
-    }, [sessionId, roomId]);
+        loadEvidence();
+
+        return () => {
+            requestVersionRef.current++;
+        };
+    }, [loadEvidence]);
 
     async function handleExamine(evidenceId) {
+        const requestVersion = requestVersionRef.current;
+
         setDiscoveringId(evidenceId);
-        setError(null);
+        setActionError(null);
         setMessage(null);
 
         try {
@@ -46,6 +94,10 @@ function AvailableEvidence({ sessionId, roomId, onProgressChanged }) {
                 evidenceId
             );
 
+            if (requestVersion !== requestVersionRef.current) {
+                return;
+            }
+
             setEvidence((previous) =>
                 previous.filter((item) => item.id !== evidenceId)
             );
@@ -53,11 +105,22 @@ function AvailableEvidence({ sessionId, roomId, onProgressChanged }) {
             setMessage(`Discovered: ${discovered.title}`);
             onProgressChanged?.();
         } catch (requestError) {
-            setError(requestError.message);
+            if (requestVersion === requestVersionRef.current) {
+                setActionError(
+                    requestError.message || 'Failed to examine evidence.'
+                );
+            }
         } finally {
-            setDiscoveringId(null);
+            if (requestVersion === requestVersionRef.current) {
+                setDiscoveringId(null);
+            }
         }
     }
+
+    const hasCurrentData = requestKey !== null &&
+        loadedKey === requestKey;
+
+    const isInitialLoading = !hasCurrentData;
 
     return (
         <section className="room-section available-evidence">
@@ -66,50 +129,80 @@ function AvailableEvidence({ sessionId, roomId, onProgressChanged }) {
             <button
                 type="button"
                 onClick={loadEvidence}
-                disabled={loading || discoveringId !== null}
+                disabled={!requestKey || loading || discoveringId !== null}
             >
                 {loading ? 'Loading...' : 'Refresh Evidence'}
             </button>
 
-            {error && (
-                <p role="alert" style={{ color: '#b91c1c' }}>
-                    {error}
-                </p>
-            )}
-
-            {message && (
-                <p role="status" style={{ color: '#15803d' }}>
-                    {message}
-                </p>
-            )}
-
-            {loading ? (
-                <p>Loading available evidence...</p>
-            ) : evidence.length === 0 ? (
-                <p>No undiscovered evidence in this room.</p>
+            {!requestKey ? (
+                <GameState
+                    variant="unavailable"
+                    title="Evidence unavailable"
+                    message="A valid mission session and room are required."
+                />
+            ) : isInitialLoading ? (
+                <GameState
+                    variant="loading"
+                    message="Loading available evidence..."
+                />
+            ) : loadError ? (
+                <GameState
+                    variant="error"
+                    title="Unable to load evidence"
+                    message={loadError}
+                    actionLabel="Retry"
+                    onAction={loadEvidence}
+                />
             ) : (
-                <ul>
-                    {evidence.map((item) => (
-                        <li
-                            key={item.id}
-                            style={{ marginBottom: '12px' }}
-                        >
-                            <strong>{item.title}</strong>
+                <>
+                    {loading && (
+                        <GameState
+                            variant="loading"
+                            message="Refreshing available evidence..."
+                            compact
+                        />
+                    )}
 
-                            <p>{item.description}</p>
+                    {actionError && (
+                        <GameState
+                            variant="error"
+                            message={actionError}
+                            compact
+                        />
+                    )}
 
-                            <button
-                                type="button"
-                                onClick={() => handleExamine(item.id)}
-                                disabled={discoveringId !== null}
-                            >
-                                {discoveringId === item.id
-                                    ? 'Examining...'
-                                    : 'Examine'}
-                            </button>
-                        </li>
-                    ))}
-                </ul>
+                    {message && (
+                        <p role="status">{message}</p>
+                    )}
+
+                    {evidence.length === 0 ? (
+                        <GameState
+                            variant="empty"
+                            title="No undiscovered evidence"
+                            message="There are no remaining evidence items to examine in this room."
+                        />
+                    ) : (
+                        <ul>
+                            {evidence.map((item) => (
+                                <li key={item.id}>
+                                    <strong>{item.title}</strong>
+
+                                    <p>{item.description}</p>
+
+                                    <button
+                                        type="button"
+                                        onClick={() => handleExamine(item.id)}
+                                        disabled={discoveringId !== null}
+                                    >
+                                        {discoveringId === item.id
+                                            ? 'Examining...'
+                                            : 'Examine'}
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </>
             )}
         </section>
     );

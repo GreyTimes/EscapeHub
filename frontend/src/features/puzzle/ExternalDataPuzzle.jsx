@@ -1,7 +1,7 @@
-
 import { useState } from 'react';
 
 import { searchExternalPuzzle } from './puzzleApi';
+import GameState from '../../components/GameState';
 
 function getSourceLabel(source) {
     switch (source) {
@@ -17,30 +17,144 @@ function getSourceLabel(source) {
 }
 
 function isSafeExternalUrl(url) {
-    return typeof url === 'string' &&
-        /^https:\/\/[^\s]+$/i.test(url);
+    return (
+        typeof url === 'string' &&
+        /^https:\/\/[^\s]+$/i.test(url)
+    );
 }
 
 function ExternalDataPuzzle({ sessionId, puzzleState }) {
+    const [searchQueries, setSearchQueries] = useState({});
+    const [searchStates, setSearchStates] = useState({});
+
+    if (!puzzleState) {
+        return (
+            <section className="external-data-panel">
+                <header className="external-data-panel__header">
+                    <span className="panel-heading__eyebrow">
+                        RESEARCH DATABASE
+                    </span>
+                    <h2>External Data</h2>
+                </header>
+
+                <GameState
+                    variant="unavailable"
+                    title="External data unavailable"
+                    message="Puzzle information is not available for this room."
+                />
+            </section>
+        );
+    }
+
     const {
         puzzles = [],
         answers = {},
         results = {},
         submissionErrors = {},
-        loading = false,
-        loadError = null,
+
+        loading: originalLoading = false,
+        loadError: originalLoadError = null,
+
+        available = true,
+        contextLoading = originalLoading,
+        contextLoadError = originalLoadError,
+
+        // Compatibility with existing callers and component tests.
+        hasCurrentContextData =
+            puzzles.length > 0 ||
+            (!originalLoading && !originalLoadError),
+
         submittingId = null,
+
         handleAnswerChange,
         submitAnswer,
         reloadPuzzles
-    } = puzzleState ?? {};
+    } = puzzleState;
 
-    const [searchQueries, setSearchQueries] = useState({});
-    const [searchStates, setSearchStates] = useState({});
+    const loading = contextLoading;
+    const loadError = contextLoadError;
 
     const externalPuzzles = puzzles.filter(
         (puzzle) => puzzle.type === 'EXTERNAL_DATA'
     );
+
+    if (!available) {
+        return (
+            <section className="external-data-panel">
+                <header className="external-data-panel__header">
+                    <span className="panel-heading__eyebrow">
+                        RESEARCH DATABASE
+                    </span>
+                    <h2>External Data</h2>
+                </header>
+
+                <GameState
+                    variant="unavailable"
+                    title="External data unavailable"
+                    message="Select an available room to view its external data puzzles."
+                />
+            </section>
+        );
+    }
+
+    // Do not display puzzles belonging to a previously selected room.
+    if (!hasCurrentContextData) {
+        if (loading) {
+            return (
+                <section className="external-data-panel">
+                    <header className="external-data-panel__header">
+                        <span className="panel-heading__eyebrow">
+                            RESEARCH DATABASE
+                        </span>
+                        <h2>External Data</h2>
+                    </header>
+
+                    <GameState
+                        variant="loading"
+                        message="Loading external data puzzles..."
+                    />
+                </section>
+            );
+        }
+
+        if (loadError) {
+            return (
+                <section className="external-data-panel">
+                    <header className="external-data-panel__header">
+                        <span className="panel-heading__eyebrow">
+                            RESEARCH DATABASE
+                        </span>
+                        <h2>External Data</h2>
+                    </header>
+
+                    <GameState
+                        variant="error"
+                        title="Unable to load external puzzles"
+                        message={loadError}
+                        actionLabel="Retry"
+                        onAction={reloadPuzzles}
+                    />
+                </section>
+            );
+        }
+
+        return (
+            <section className="external-data-panel">
+                <header className="external-data-panel__header">
+                    <span className="panel-heading__eyebrow">
+                        RESEARCH DATABASE
+                    </span>
+                    <h2>External Data</h2>
+                </header>
+
+                <GameState
+                    variant="unavailable"
+                    title="External data unavailable"
+                    message="External puzzle information could not be retrieved for this room."
+                />
+            </section>
+        );
+    }
 
     function handleSearchQueryChange(puzzleId, value) {
         setSearchQueries((previous) => ({
@@ -100,7 +214,7 @@ function ExternalDataPuzzle({ sessionId, puzzleState }) {
                 }
             }));
         } catch (requestError) {
-            const status = Number.isInteger(requestError.status)
+            const status = Number.isInteger(requestError?.status)
                 ? requestError.status
                 : null;
 
@@ -110,56 +224,13 @@ function ExternalDataPuzzle({ sessionId, puzzleState }) {
                     loading: false,
                     response: null,
                     error: {
-                        message: requestError.message ??
+                        message: requestError?.message ??
                             'External data search failed.',
                         retryable: status === null || status >= 500
                     }
                 }
             }));
         }
-    }
-
-    if (loading && puzzles.length === 0) {
-        return (
-            <section className="external-data-panel">
-                <header className="external-data-panel__header">
-                    <span className="panel-heading__eyebrow">
-                        RESEARCH DATABASE
-                    </span>
-                    <h2>External Data</h2>
-                </header>
-
-                <p className="game-loading">
-                    Loading external data puzzles...
-                </p>
-            </section>
-        );
-    }
-
-    if (loadError && puzzles.length === 0) {
-        return (
-            <section className="external-data-panel">
-                <header className="external-data-panel__header">
-                    <span className="panel-heading__eyebrow">
-                        RESEARCH DATABASE
-                    </span>
-                    <h2>External Data</h2>
-                </header>
-
-                <div className="external-data-panel__state">
-                    <p className="game-error" role="alert">
-                        {loadError}
-                    </p>
-
-                    <button
-                        type="button"
-                        onClick={reloadPuzzles}
-                    >
-                        Retry
-                    </button>
-                </div>
-            </section>
-        );
     }
 
     return (
@@ -175,25 +246,29 @@ function ExternalDataPuzzle({ sessionId, puzzleState }) {
 
             <div className="external-data-panel__scroll">
                 {loadError && (
-                    <div className="external-data-panel__state">
-                        <p className="game-error" role="alert">
-                            {loadError}
-                        </p>
+                    <GameState
+                        variant="error"
+                        message={loadError}
+                        actionLabel="Retry"
+                        onAction={reloadPuzzles}
+                        compact
+                    />
+                )}
 
-                        <button
-                            type="button"
-                            onClick={reloadPuzzles}
-                            disabled={loading}
-                        >
-                            {loading ? 'Refreshing...' : 'Retry'}
-                        </button>
-                    </div>
+                {loading && (
+                    <GameState
+                        variant="loading"
+                        message="Refreshing external puzzles..."
+                        compact
+                    />
                 )}
 
                 {externalPuzzles.length === 0 ? (
-                    <div className="external-data-panel__empty">
-                        <p>No external data puzzles in this room.</p>
-                    </div>
+                    <GameState
+                        variant="empty"
+                        title="No external data puzzles"
+                        message="No external data puzzles in this room."
+                    />
                 ) : (
                     externalPuzzles.map((puzzle) => {
                         const result = results[puzzle.id];
@@ -315,16 +390,11 @@ function ExternalDataPuzzle({ sessionId, puzzleState }) {
                                     {/* Search results */}
 
                                     {searchLoading && (
-                                        <p
-                                            className="external-data-puzzle__search-loading"
-                                            role="status"
-                                        >
-                                            Searching {
-                                            getSourceLabel(
-                                                puzzle.externalSource
-                                            )
-                                        }...
-                                        </p>
+                                        <GameState
+                                            variant="loading"
+                                            message={`Searching ${getSourceLabel(puzzle.externalSource)}...`}
+                                            compact
+                                        />
                                     )}
 
                                     {searchError && (
@@ -338,7 +408,9 @@ function ExternalDataPuzzle({ sessionId, puzzleState }) {
                                                     : 'Search failed'}
                                             </strong>
 
-                                            <p>{searchError.message}</p>
+                                            <p>
+                                                {searchError.message}
+                                            </p>
 
                                             {searchError.retryable && (
                                                 <p>
@@ -360,10 +432,11 @@ function ExternalDataPuzzle({ sessionId, puzzleState }) {
                                             </div>
 
                                             {!searchResponse.results?.length ? (
-                                                <p className="external-data-puzzle__no-results">
-                                                    No results found. Try a
-                                                    different search query.
-                                                </p>
+                                                <GameState
+                                                    variant="empty"
+                                                    message="No results found. Try a different search query."
+                                                    compact
+                                                />
                                             ) : (
                                                 searchResponse.results.map(
                                                     (item, index) => (

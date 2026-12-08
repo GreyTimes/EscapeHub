@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
@@ -33,25 +34,34 @@ function useRoomPuzzles({
     const [loadError, setLoadError] = useState(null);
     const [submittingId, setSubmittingId] = useState(null);
 
+    // Track which session and room the loaded data belongs to.
+    const contextKey = sessionId && roomId
+        ? JSON.stringify([sessionId, roomId])
+        : null;
+
+    const [loadedContextKey, setLoadedContextKey] = useState(null);
+    const [errorContextKey, setErrorContextKey] = useState(null);
+
     // Prevent responses from an old room or session
     // from modifying the state of the currently active room.
     const requestVersionRef = useRef(0);
 
     const loadPuzzles = useCallback(async () => {
-        if (!sessionId || !roomId) {
-            requestVersionRef.current++;
+        const requestVersion = ++requestVersionRef.current;
 
+        if (!sessionId || !roomId) {
             setPuzzles([]);
+            setLoadedContextKey(null);
+            setErrorContextKey(null);
             setLoading(false);
             setLoadError(null);
 
             return;
         }
 
-        const requestVersion = ++requestVersionRef.current;
-
         setLoading(true);
         setLoadError(null);
+        setErrorContextKey(null);
 
         try {
             const data = await getRoomPuzzles(sessionId, roomId);
@@ -60,17 +70,23 @@ function useRoomPuzzles({
                 return;
             }
 
-            setPuzzles(data ?? []);
+            setPuzzles(Array.isArray(data) ? data : []);
+            setLoadedContextKey(contextKey);
+            setErrorContextKey(null);
         } catch (requestError) {
             if (requestVersion === requestVersionRef.current) {
-                setLoadError(requestError.message);
+                setLoadError(
+                    requestError.message || 'Failed to load room puzzles.'
+                );
+
+                setErrorContextKey(contextKey);
             }
         } finally {
             if (requestVersion === requestVersionRef.current) {
                 setLoading(false);
             }
         }
-    }, [sessionId, roomId]);
+    }, [sessionId, roomId, contextKey]);
 
     const syncPuzzles = useCallback(async () => {
         if (!sessionId || !roomId) {
@@ -86,9 +102,9 @@ function useRoomPuzzles({
                 return;
             }
 
-            setPuzzles(data ?? []);
+            setPuzzles(Array.isArray(data) ? data : []);
         } catch {
-            // Transient sync errors are ignored; polling will retry automatically
+            // Transient sync errors are ignored; polling will retry automatically.
         }
     }, [sessionId, roomId]);
 
@@ -99,6 +115,10 @@ function useRoomPuzzles({
         setResults({});
         setSubmissionErrors({});
         setSubmittingId(null);
+
+        // Previous room data must not be considered current.
+        setLoadedContextKey(null);
+        setErrorContextKey(null);
 
         loadPuzzles();
 
@@ -125,7 +145,7 @@ function useRoomPuzzles({
     async function submitAnswer(puzzleId) {
         const answer = answers[puzzleId]?.trim();
 
-        if (!answer || submittingId) {
+        if (!answer || submittingId || !sessionId) {
             return;
         }
 
@@ -194,10 +214,38 @@ function useRoomPuzzles({
         }
     }
 
+    // Distinguish initial loading, successful empty results and failed requests.
+    const available = contextKey !== null;
+
+    const hasCurrentContextData =
+        contextKey !== null &&
+        loadedContextKey === contextKey;
+
+    const contextLoading =
+        contextKey !== null &&
+        (
+            loading ||
+            (
+                loadedContextKey !== contextKey &&
+                errorContextKey !== contextKey
+            )
+        );
+
+    const contextLoadError =
+        errorContextKey === contextKey
+            ? loadError
+            : null;
+
     return {
         puzzles,
         loading,
         loadError,
+
+        // Context-specific loading information.
+        available,
+        contextLoading,
+        contextLoadError,
+        hasCurrentContextData,
 
         answers,
         results,

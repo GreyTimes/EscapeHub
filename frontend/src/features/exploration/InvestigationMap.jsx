@@ -1,4 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+    useCallback,
+    useEffect,
+    useRef,
+    useState
+} from 'react';
 
 import {
     getSessionMap,
@@ -10,6 +15,7 @@ import MapRoom from './MapRoom';
 import MapPlayerMarker from './MapPlayerMarker';
 import RoomDetails from './RoomDetails';
 import ExternalDataPuzzle from '../puzzle/ExternalDataPuzzle';
+import GameState from '../../components/GameState';
 
 const MAP_WIDTH = 640;
 const MAP_HEIGHT = 400;
@@ -73,53 +79,168 @@ function InvestigationMap({
                               syncVersion = 0
                           }) {
     const [mapData, setMapData] = useState(null);
+    const [loadedSessionId, setLoadedSessionId] = useState(null);
+
     const [selectedNodeId, setSelectedNodeId] = useState(null);
 
     const [loading, setLoading] = useState(true);
     const [moving, setMoving] = useState(false);
+
     const [error, setError] = useState(null);
+    const [errorSessionId, setErrorSessionId] = useState(null);
 
-    const puzzleState = useRoomPuzzles({
-        sessionId,
-        roomId: mapData?.currentNodeId ?? null,
-        onProgressChanged: handleProgressChanged
-    });
+    const [unavailableMessage, setUnavailableMessage] = useState(null);
+    const [unavailableSessionId, setUnavailableSessionId] = useState(null);
 
-    async function loadMap() {
+    // Protect map requests from responses belonging to older sessions
+    // or previous refresh operations.
+    const mapRequestVersionRef = useRef(0);
+
+    // Only expose data belonging to the currently active session.
+    const currentMapData =
+        sessionId && loadedSessionId === sessionId
+            ? mapData
+            : null;
+
+    const currentError =
+        errorSessionId === sessionId
+            ? error
+            : null;
+
+    const currentUnavailableMessage =
+        unavailableSessionId === sessionId
+            ? unavailableMessage
+            : null;
+
+    // A previous session's data, error or unavailable state must not
+    // prevent the current session from displaying its loading state.
+    // Once the current request fails or returns invalid data, loading
+    // must stop so that the appropriate state can be displayed.
+    const currentMapLoading =
+        Boolean(sessionId) &&
+        (
+            loading ||
+            (
+                loadedSessionId !== sessionId &&
+                errorSessionId !== sessionId &&
+                unavailableSessionId !== sessionId
+            )
+        );
+
+    const loadMap = useCallback(async () => {
+        const requestVersion = ++mapRequestVersionRef.current;
+
+        if (!sessionId) {
+            setMapData(null);
+            setLoadedSessionId(null);
+            setSelectedNodeId(null);
+
+            setError(null);
+            setErrorSessionId(null);
+
+            setUnavailableMessage(null);
+            setUnavailableSessionId(null);
+
+            setLoading(false);
+            setMoving(false);
+
+            return;
+        }
+
         setError(null);
+        setErrorSessionId(null);
+
+        setUnavailableMessage(null);
+        setUnavailableSessionId(null);
+
         setLoading(true);
 
         try {
             const data = await getSessionMap(sessionId);
 
+            if (requestVersion !== mapRequestVersionRef.current) {
+                return;
+            }
+
+            if (!data || !Array.isArray(data.nodes)) {
+                setMapData(null);
+                setLoadedSessionId(sessionId);
+                setSelectedNodeId(null);
+
+                setUnavailableMessage(
+                    'Mission map data is missing or incomplete.'
+                );
+
+                setUnavailableSessionId(sessionId);
+
+                return;
+            }
+
             setMapData(data);
+            setLoadedSessionId(sessionId);
+
+            setUnavailableMessage(null);
+            setUnavailableSessionId(null);
+
+            setError(null);
+            setErrorSessionId(null);
 
             setSelectedNodeId((previous) => {
-                if (data.nodes?.some((node) => node.id === previous)) {
+                if (data.nodes.some((node) => node.id === previous)) {
                     return previous;
                 }
 
-                return data.currentNodeId ?? data.nodes?.[0]?.id ?? null;
+                return data.currentNodeId ??
+                    data.nodes[0]?.id ??
+                    null;
             });
         } catch (requestError) {
-            setError(requestError.message);
-        } finally {
-            setLoading(false);
-        }
-    }
+            if (requestVersion !== mapRequestVersionRef.current) {
+                return;
+            }
 
-    useEffect(() => {
-        if (sessionId) {
-            loadMap();
+            setError(
+                requestError.message ||
+                'Failed to load the investigation map.'
+            );
+
+            setErrorSessionId(sessionId);
+        } finally {
+            if (requestVersion === mapRequestVersionRef.current) {
+                setLoading(false);
+            }
         }
     }, [sessionId]);
 
+    // Load the map whenever the active session changes.
+    useEffect(() => {
+        loadMap();
+
+        return () => {
+            mapRequestVersionRef.current++;
+        };
+    }, [loadMap]);
+
+    const handleProgressChanged = useCallback(async () => {
+        await loadMap();
+        onProgressChanged?.();
+    }, [loadMap, onProgressChanged]);
+
+    const puzzleState = useRoomPuzzles({
+        sessionId,
+        roomId: currentMapData?.currentNodeId ?? null,
+        onProgressChanged: handleProgressChanged
+    });
+
+    // Keep the latest puzzle synchronization function available
+    // without restarting the map synchronization effect.
     const syncPuzzlesRef = useRef(puzzleState.syncPuzzles);
 
     useEffect(() => {
         syncPuzzlesRef.current = puzzleState.syncPuzzles;
     }, [puzzleState.syncPuzzles]);
 
+    // Synchronize map and puzzle data when remote session state changes.
     useEffect(() => {
         if (!sessionId || syncVersion === 0) {
             return undefined;
@@ -127,26 +248,44 @@ function InvestigationMap({
 
         let cancelled = false;
 
+        const requestVersion = mapRequestVersionRef.current;
+
         async function syncMapAndPuzzles() {
             try {
                 const data = await getSessionMap(sessionId);
 
-                if (cancelled || !data) {
+                if (
+                    cancelled ||
+                    requestVersion !== mapRequestVersionRef.current ||
+                    !data ||
+                    !Array.isArray(data.nodes)
+                ) {
                     return;
                 }
 
                 setMapData(data);
+                setLoadedSessionId(sessionId);
+
+                setError(null);
+                setErrorSessionId(null);
+
+                setUnavailableMessage(null);
+                setUnavailableSessionId(null);
+
                 setSelectedNodeId((previous) => {
-                    if (data.nodes?.some((node) => node.id === previous)) {
+                    if (data.nodes.some((node) => node.id === previous)) {
                         return previous;
                     }
 
-                    return data.currentNodeId ?? data.nodes?.[0]?.id ?? null;
+                    return data.currentNodeId ??
+                        data.nodes[0]?.id ??
+                        null;
                 });
 
                 await syncPuzzlesRef.current?.();
             } catch {
-                // Keep existing map state on temporary network failure
+                // Keep the existing map state on temporary
+                // network failure. Automatic synchronization retries.
             }
         }
 
@@ -159,12 +298,18 @@ function InvestigationMap({
 
     function handleSelectNode(nodeId) {
         setError(null);
+        setErrorSessionId(null);
+
         setSelectedNodeId(nodeId);
     }
 
     async function handleMove(targetNodeId) {
         setError(null);
+        setErrorSessionId(null);
+
         setMoving(true);
+
+        const requestVersion = mapRequestVersionRef.current;
 
         try {
             const updated = await movePlayerLocation(
@@ -172,46 +317,86 @@ function InvestigationMap({
                 targetNodeId
             );
 
+            if (requestVersion !== mapRequestVersionRef.current) {
+                return;
+            }
+
+            if (!updated || !Array.isArray(updated.nodes)) {
+                throw new Error(
+                    'The updated mission map data is unavailable.'
+                );
+            }
+
             setMapData(updated);
+            setLoadedSessionId(sessionId);
             setSelectedNodeId(updated.currentNodeId);
         } catch (requestError) {
-            setError(requestError.message);
+            if (requestVersion === mapRequestVersionRef.current) {
+                setError(
+                    requestError.message ||
+                    'Failed to move to the selected room.'
+                );
+
+                setErrorSessionId(sessionId);
+            }
         } finally {
-            setMoving(false);
+            if (requestVersion === mapRequestVersionRef.current) {
+                setMoving(false);
+            }
         }
     }
 
-    async function handleProgressChanged() {
-        await loadMap();
-        onProgressChanged?.();
-    }
-
-    if (loading && !mapData) {
+    if (!sessionId) {
         return (
             <section className="game-loading">
-                Loading investigation map...
+                <GameState
+                    variant="unavailable"
+                    title="Investigation map unavailable"
+                    message="An active mission session is required to load the map."
+                />
             </section>
         );
     }
 
-    if (!mapData) {
+    if (!currentMapData && currentMapLoading) {
         return (
             <section className="game-loading">
-                {error && <p role="alert">{error}</p>}
-
-                <button
-                    className="button button--primary"
-                    type="button"
-                    onClick={loadMap}
-                >
-                    Retry
-                </button>
+                <GameState
+                    variant="loading"
+                    title="Loading investigation map"
+                    message="Retrieving mission rooms and connections..."
+                />
             </section>
         );
     }
 
-    const nodes = mapData.nodes ?? [];
-    const connections = mapData.connections ?? [];
+    if (!currentMapData) {
+        return (
+            <section className="game-loading">
+                {currentError ? (
+                    <GameState
+                        variant="error"
+                        title="Unable to load investigation map"
+                        message={currentError}
+                        actionLabel="Retry"
+                        onAction={loadMap}
+                    />
+                ) : (
+                    <GameState
+                        variant="unavailable"
+                        title="Mission map unavailable"
+                        message={
+                            currentUnavailableMessage ||
+                            'The mission map data is currently unavailable.'
+                        }
+                    />
+                )}
+            </section>
+        );
+    }
+
+    const nodes = currentMapData.nodes ?? [];
+    const connections = currentMapData.connections ?? [];
 
     const positions = computeNodePositions(nodes);
 
@@ -220,7 +405,7 @@ function InvestigationMap({
     );
 
     const currentNode =
-        nodesById.get(mapData.currentNodeId) ?? null;
+        nodesById.get(currentMapData.currentNodeId) ?? null;
 
     const connectedIds = new Set(
         currentNode?.connectedNodeIds ?? []
@@ -236,7 +421,7 @@ function InvestigationMap({
         (node) => connectedIds.has(node.id)
     );
 
-    const players = mapData.players ?? [];
+    const players = currentMapData.players ?? [];
 
     const playersByNode = new Map();
 
@@ -254,13 +439,16 @@ function InvestigationMap({
 
     return (
         <section className="investigation-map">
+
             {/* Left: External Data Puzzles */}
+
             <ExternalDataPuzzle
                 sessionId={sessionId}
                 puzzleState={puzzleState}
             />
 
             {/* Center: Investigation Map */}
+
             <div className="investigation-map__map-panel">
                 <header className="panel-heading">
                     <div>
@@ -281,10 +469,20 @@ function InvestigationMap({
                     </button>
                 </header>
 
+                {loading && (
+                    <GameState
+                        variant="loading"
+                        message="Refreshing investigation map..."
+                        compact
+                    />
+                )}
+
                 {nodes.length === 0 ? (
-                    <div className="game-empty-state">
-                        No rooms found for this mission version.
-                    </div>
+                    <GameState
+                        variant="empty"
+                        title="No rooms available"
+                        message="No investigation rooms were found for this mission version."
+                    />
                 ) : (
                     <div className="investigation-map__canvas">
                         <svg
@@ -307,12 +505,12 @@ function InvestigationMap({
 
                                 const neighborNode =
                                     connection.sourceNodeId ===
-                                    mapData.currentNodeId
+                                    currentMapData.currentNodeId
                                         ? nodesById.get(
                                             connection.targetNodeId
                                         )
                                         : connection.targetNodeId ===
-                                        mapData.currentNodeId
+                                        currentMapData.currentNodeId
                                             ? nodesById.get(
                                                 connection.sourceNodeId
                                             )
@@ -346,7 +544,7 @@ function InvestigationMap({
                                 node={node}
                                 position={positions.get(node.id)}
                                 isCurrent={
-                                    node.id === mapData.currentNodeId
+                                    node.id === currentMapData.currentNodeId
                                 }
                                 isConnected={connectedIds.has(node.id)}
                                 isSelected={
@@ -412,40 +610,53 @@ function InvestigationMap({
                     </div>
                 )}
 
-                {error && (
-                    <p className="game-error" role="alert">
-                        {error}
-                    </p>
+                {currentError && (
+                    <GameState
+                        variant="error"
+                        message={currentError}
+                        actionLabel="Retry"
+                        onAction={loadMap}
+                        compact
+                    />
                 )}
             </div>
 
             {/* Right: Selected room */}
 
             <div className="investigation-map__room-panel">
-                <RoomDetails
-                    sessionId={sessionId}
-                    room={selectedNode}
-                    puzzleState={puzzleState}
-                    isCurrent={
-                        selectedNode?.id === mapData.currentNodeId
-                    }
-                    isConnected={
-                        selectedNode
-                            ? connectedIds.has(selectedNode.id)
-                            : false
-                    }
-                    availableMoves={availableMoves}
-                    moving={moving}
-                    onMove={handleMove}
-                    onProgressChanged={handleProgressChanged}
-                    playersHere={
-                        selectedNode
-                            ? playersByNode.get(selectedNode.id) ?? []
-                            : []
-                    }
-                    inventoryFull={inventoryFull}
-                    onInventoryChanged={onInventoryChanged}
-                />
+                {nodes.length === 0 ? (
+                    <GameState
+                        variant="unavailable"
+                        title="Room details unavailable"
+                        message="There are no rooms available to display."
+                    />
+                ) : (
+                    <RoomDetails
+                        sessionId={sessionId}
+                        room={selectedNode}
+                        puzzleState={puzzleState}
+                        isCurrent={
+                            selectedNode?.id ===
+                            currentMapData.currentNodeId
+                        }
+                        isConnected={
+                            selectedNode
+                                ? connectedIds.has(selectedNode.id)
+                                : false
+                        }
+                        availableMoves={availableMoves}
+                        moving={moving}
+                        onMove={handleMove}
+                        onProgressChanged={handleProgressChanged}
+                        playersHere={
+                            selectedNode
+                                ? playersByNode.get(selectedNode.id) ?? []
+                                : []
+                        }
+                        inventoryFull={inventoryFull}
+                        onInventoryChanged={onInventoryChanged}
+                    />
+                )}
             </div>
         </section>
     );

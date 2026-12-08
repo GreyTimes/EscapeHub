@@ -1,6 +1,8 @@
 
 import { useEffect, useState } from 'react';
+
 import { getAvailableMissions } from '../../services/missionApi';
+import GameState from '../../components/GameState';
 
 function MissionCatalogue({ onSelectMission }) {
     const [missions, setMissions] = useState([]);
@@ -19,13 +21,18 @@ function MissionCatalogue({ onSelectMission }) {
                 const data = await getAvailableMissions();
 
                 if (!cancelled) {
-                    setMissions(Array.isArray(data) ? data : []);
+                    setMissions(
+                        Array.isArray(data) ? data : []
+                    );
                 }
             } catch (requestError) {
                 if (!cancelled) {
                     setError(
-                        requestError.message || 'Failed to load missions.'
+                        requestError.message ||
+                        'Failed to load missions.'
                     );
+
+                    setMissions([]);
                 }
             } finally {
                 if (!cancelled) {
@@ -64,11 +71,11 @@ function MissionCatalogue({ onSelectMission }) {
                 <div className="mission-catalogue__header-actions">
                     {!loading && !error && (
                         <span className="mission-catalogue__count">
-                            {missions.length} {
-                            missions.length === 1
+                            {missions.length}{' '}
+                            {missions.length === 1
                                 ? 'MISSION'
-                                : 'MISSIONS'
-                        } AVAILABLE
+                                : 'MISSIONS'}{' '}
+                            AVAILABLE
                         </span>
                     )}
 
@@ -85,34 +92,29 @@ function MissionCatalogue({ onSelectMission }) {
 
             {loading ? (
                 <div className="mission-catalogue__state">
-                    <div className="mission-catalogue__loader" />
-                    <h3>Loading investigations</h3>
-                    <p>Retrieving available missions...</p>
+                    <GameState
+                        variant="loading"
+                        title="Loading investigations"
+                        message="Retrieving available missions..."
+                    />
                 </div>
             ) : error ? (
                 <div className="mission-catalogue__state mission-catalogue__state--error">
-                    <h3>Unable to load missions</h3>
-                    <p>{error}</p>
-
-                    <button
-                        className="button button--primary"
-                        type="button"
-                        onClick={handleRefresh}
-                    >
-                        Try Again
-                    </button>
+                    <GameState
+                        variant="error"
+                        title="Unable to load missions"
+                        message={error}
+                        actionLabel="Try Again"
+                        onAction={handleRefresh}
+                    />
                 </div>
             ) : missions.length === 0 ? (
                 <div className="mission-catalogue__state">
-                    <div className="mission-catalogue__empty-icon">
-                        ?
-                    </div>
-
-                    <h3>No investigations available</h3>
-                    <p>
-                        There are currently no missions available.
-                        Check again later.
-                    </p>
+                    <GameState
+                        variant="empty"
+                        title="No investigations available"
+                        message="There are currently no missions available. Check again later."
+                    />
                 </div>
             ) : (
                 <div className="mission-catalogue__grid">

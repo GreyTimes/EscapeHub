@@ -1,61 +1,134 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { collectInventoryItem, getRoomInventoryItems } from './inventoryApi';
+import {
+    collectInventoryItem,
+    getRoomInventoryItems
+} from './inventoryApi';
 
-function AvailableRoomItems({ sessionId, roomId, inventoryFull, onInventoryChanged }) {
+import GameState from '../../components/GameState';
+
+function AvailableRoomItems({
+                                sessionId,
+                                roomId,
+                                inventoryFull,
+                                onInventoryChanged
+                            }) {
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(true);
     const [collectingId, setCollectingId] = useState(null);
-    const [error, setError] = useState(null);
+
+    const [loadError, setLoadError] = useState(null);
+    const [actionError, setActionError] = useState(null);
     const [message, setMessage] = useState(null);
 
-    async function loadItems() {
+    const [loadedKey, setLoadedKey] = useState(null);
+
+    const requestVersionRef = useRef(0);
+
+    const requestKey = sessionId && roomId
+        ? JSON.stringify([sessionId, roomId])
+        : null;
+
+    const loadItems = useCallback(async () => {
+        const requestVersion = ++requestVersionRef.current;
+
+        if (!sessionId || !roomId) {
+            setItems([]);
+            setLoadedKey(null);
+            setLoadError(null);
+            setActionError(null);
+            setMessage(null);
+            setCollectingId(null);
+            setLoading(false);
+            return;
+        }
+
         setLoading(true);
-        setError(null);
+        setLoadError(null);
+        setActionError(null);
+        setMessage(null);
+        setCollectingId(null);
 
         try {
-            const result = await getRoomInventoryItems(sessionId, roomId);
-            setItems(result ?? []);
+            const result = await getRoomInventoryItems(
+                sessionId,
+                roomId
+            );
+
+            if (requestVersion !== requestVersionRef.current) {
+                return;
+            }
+
+            setItems(Array.isArray(result) ? result : []);
+            setLoadedKey(requestKey);
         } catch (requestError) {
-            setError(requestError.message);
+            if (requestVersion !== requestVersionRef.current) {
+                return;
+            }
+
+            setItems([]);
+            setLoadedKey(requestKey);
+            setLoadError(
+                requestError.message || 'Failed to load room items.'
+            );
         } finally {
-            setLoading(false);
+            if (requestVersion === requestVersionRef.current) {
+                setLoading(false);
+            }
         }
-    }
+    }, [sessionId, roomId, requestKey]);
 
     useEffect(() => {
-        if (sessionId && roomId) {
-            setMessage(null);
-            loadItems();
-        }
-    }, [sessionId, roomId]);
+        loadItems();
+
+        return () => {
+            requestVersionRef.current++;
+        };
+    }, [loadItems]);
 
     async function handleCollect(itemId) {
+        const requestVersion = requestVersionRef.current;
+
         setCollectingId(itemId);
-        setError(null);
+        setActionError(null);
         setMessage(null);
 
         try {
             const collected = await collectInventoryItem(sessionId, itemId);
 
+            if (requestVersion !== requestVersionRef.current) {
+                return;
+            }
+
             setItems((previous) =>
                 previous.map((item) =>
-                    item.id === itemId ? { ...item, collected: true } : item
+                    item.id === itemId
+                        ? { ...item, collected: true }
+                        : item
                 )
             );
 
             setMessage(`Added to your inventory: ${collected.title}`);
             onInventoryChanged?.();
         } catch (requestError) {
-            setError(
-                requestError.status === 500
-                    ? 'Could not collect this item. Your inventory may be full or the item is no longer available.'
-                    : requestError.message
-            );
+            if (requestVersion === requestVersionRef.current) {
+                setActionError(
+                    requestError.status === 500
+                        ? 'Could not collect this item. Your inventory may be full or the item is no longer available.'
+                        : requestError.message || 'Failed to collect this item.'
+                );
+            }
         } finally {
-            setCollectingId(null);
+            if (requestVersion === requestVersionRef.current) {
+                setCollectingId(null);
+            }
         }
     }
+
+    const hasCurrentData = requestKey !== null &&
+        loadedKey === requestKey;
+
+    const isInitialLoading = !hasCurrentData;
 
     return (
         <section className="room-section available-room-items">
@@ -64,53 +137,102 @@ function AvailableRoomItems({ sessionId, roomId, inventoryFull, onInventoryChang
             <button
                 type="button"
                 onClick={loadItems}
-                disabled={loading || collectingId !== null}
+                disabled={!requestKey || loading || collectingId !== null}
             >
                 {loading ? 'Loading...' : 'Refresh Items'}
             </button>
 
-            {error && (
-                <p role="alert" style={{ color: '#b91c1c' }}>
-                    {error}
-                </p>
-            )}
+            {!requestKey ? (
+                <GameState
+                    variant="unavailable"
+                    title="Room items unavailable"
+                    message="A valid mission session and room are required."
+                />
+            ) : isInitialLoading ? (
+                <GameState
+                    variant="loading"
+                    message="Loading room items..."
+                />
+            ) : loadError ? (
+                <GameState
+                    variant="error"
+                    title="Unable to load room items"
+                    message={loadError}
+                    actionLabel="Retry"
+                    onAction={loadItems}
+                />
+            ) : (
+                <>
+                    {loading && (
+                        <GameState
+                            variant="loading"
+                            message="Refreshing room items..."
+                            compact
+                        />
+                    )}
 
-            {message && (
-                <p style={{ color: '#15803d' }}>
-                    {message}
-                </p>
-            )}
+                    {actionError && (
+                        <GameState
+                            variant="error"
+                            message={actionError}
+                            compact
+                        />
+                    )}
 
-            {!loading && items.length === 0 && (
-                <p>There are no items in this room.</p>
-            )}
+                    {message && (
+                        <p role="status">{message}</p>
+                    )}
 
-            {items.length > 0 && (
-                <ul>
-                    {items.map((item) => (
-                        <li key={item.id} style={{ marginBottom: '6px' }}>
-                            <strong>{item.title}</strong>
-                            {item.description && <> &ndash; {item.description}</>}
-                            {' '}
-                            {item.collected ? (
-                                <em>(in your inventory)</em>
-                            ) : (
-                                <button
-                                    type="button"
-                                    onClick={() => handleCollect(item.id)}
-                                    disabled={collectingId !== null || inventoryFull}
-                                    title={inventoryFull ? 'Your inventory is full (5 items).' : undefined}
-                                >
-                                    {collectingId === item.id ? 'Collecting...' : 'Collect'}
-                                </button>
-                            )}
-                        </li>
-                    ))}
-                </ul>
-            )}
+                    {items.length === 0 ? (
+                        <GameState
+                            variant="empty"
+                            title="No items in this room"
+                            message="There are currently no inventory items available to collect here."
+                        />
+                    ) : (
+                        <ul>
+                            {items.map((item) => (
+                                <li key={item.id}>
+                                    <strong>{item.title}</strong>
 
-            {inventoryFull && items.some((item) => !item.collected) && (
-                <p><small>Your inventory is full (5 items).</small></p>
+                                    {item.description && (
+                                        <> &ndash; {item.description}</>
+                                    )}
+
+                                    {' '}
+
+                                    {item.collected ? (
+                                        <em>(in your inventory)</em>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleCollect(item.id)}
+                                            disabled={
+                                                collectingId !== null ||
+                                                inventoryFull
+                                            }
+                                            title={
+                                                inventoryFull
+                                                    ? 'Your inventory is full (5 items).'
+                                                    : undefined
+                                            }
+                                        >
+                                            {collectingId === item.id
+                                                ? 'Collecting...'
+                                                : 'Collect'}
+                                        </button>
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+
+                    {inventoryFull && items.some((item) => !item.collected) && (
+                        <p>
+                            <small>Your inventory is full (5 items).</small>
+                        </p>
+                    )}
+                </>
             )}
         </section>
     );
