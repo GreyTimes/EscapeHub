@@ -19,12 +19,12 @@ import com.escapehub.escapehub.mission.map.entity.MissionNode;
 import com.escapehub.escapehub.mission.map.entity.NodeConnection;
 import com.escapehub.escapehub.mission.map.repository.MissionNodeRepository;
 import com.escapehub.escapehub.mission.map.repository.NodeConnectionRepository;
+import com.escapehub.escapehub.puzzle.collaborative.entity.PuzzleContribution;
+import com.escapehub.escapehub.puzzle.collaborative.repository.PuzzleContributionRepository;
 import com.escapehub.escapehub.puzzle.entity.Puzzle;
 import com.escapehub.escapehub.puzzle.entity.PuzzleType;
 import com.escapehub.escapehub.puzzle.handler.ExternalDataPuzzleConfiguration;
 import com.escapehub.escapehub.puzzle.repository.PuzzleRepository;
-import com.escapehub.escapehub.puzzle.collaborative.entity.PuzzleContribution;
-import com.escapehub.escapehub.puzzle.collaborative.repository.PuzzleContributionRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -174,66 +174,17 @@ public class MissionImportService {
             connectionRepository.save(connection);
         }
 
-
-// Import QUESTION, EXTERNAL_DATA and COLLABORATIVE puzzles.
+        // Import primary QUESTION, EXTERNAL_DATA and COLLABORATIVE puzzles.
         for (MissionDefinitionDocument.PuzzleData puzzleData
                 : safe(definition.puzzles())) {
-
-            MissionNode node = nodesByKey.get(puzzleData.node());
-
-            Puzzle puzzle = new Puzzle(
-                    node.getId(),
-                    puzzleData.key(),
-                    puzzleData.question(),
-                    resolveStoredCorrectAnswer(puzzleData),
-                    Boolean.TRUE.equals(puzzleData.finalPuzzle()),
-                    new LinkedHashSet<>(
-                            safe(puzzleData.requiredEvidence())
-                    )
-            );
-
-            puzzle.setType(puzzleData.type());
-
-            if (puzzleData.type() == PuzzleType.EXTERNAL_DATA) {
-                persistExternalConfiguration(
-                        puzzle,
-                        puzzleData.externalConfig()
-                );
-            }
-
-            if (puzzleData.type() == PuzzleType.COLLABORATIVE) {
-                puzzle.setRequiredPlayers(
-                        puzzleData.collaborativeConfig().requiredPlayers()
-                );
-            }
-
-            Puzzle savedPuzzle = puzzleRepository.save(puzzle);
-
-            if (puzzleData.type() == PuzzleType.COLLABORATIVE) {
-                List<PuzzleContribution> contributions = new ArrayList<>();
-
-                List<MissionDefinitionDocument.ContributionData> configuredContributions =
-                        safe(puzzleData.collaborativeConfig().contributions());
-
-                for (int i = 0; i < configuredContributions.size(); i++) {
-                    MissionDefinitionDocument.ContributionData contribution =
-                            configuredContributions.get(i);
-
-                    contributions.add(
-                            new PuzzleContribution(
-                                    savedPuzzle.getId(),
-                                    contribution.key(),
-                                    contribution.question(),
-                                    contribution.correctAnswer(),
-                                    i
-                            )
-                    );
-                }
-
-                contributionRepository.saveAll(contributions);
-            }
+            importPuzzle(puzzleData, nodesByKey, false);
         }
 
+        // Import alternative puzzle definitions reserved for Solo Mode resolution.
+        for (MissionDefinitionDocument.PuzzleData alternativeData
+                : safe(definition.alternativePuzzles())) {
+            importPuzzle(alternativeData, nodesByKey, true);
+        }
 
         for (MissionDefinitionDocument.EvidenceData evidenceData
                 : safe(definition.evidence())) {
@@ -301,6 +252,76 @@ public class MissionImportService {
         requestSnapshotPreparation(version);
 
         return version;
+    }
+
+    private void importPuzzle(
+            MissionDefinitionDocument.PuzzleData puzzleData,
+            Map<String, MissionNode> nodesByKey,
+            boolean alternativeOnly
+    ) {
+        MissionNode node = nodesByKey.get(puzzleData.node());
+
+        Puzzle puzzle = new Puzzle(
+                node.getId(),
+                puzzleData.key(),
+                puzzleData.question(),
+                resolveStoredCorrectAnswer(puzzleData),
+                Boolean.TRUE.equals(puzzleData.finalPuzzle()),
+                new LinkedHashSet<>(
+                        safe(puzzleData.requiredEvidence())
+                )
+        );
+
+        puzzle.setType(puzzleData.type());
+        puzzle.setAlternativeOnly(alternativeOnly);
+
+        if (!alternativeOnly) {
+            puzzle.setOptional(Boolean.TRUE.equals(puzzleData.optional()));
+
+            if (puzzleData.soloAlternative() != null
+                    && !puzzleData.soloAlternative().isBlank()) {
+                puzzle.setSoloAlternativeKey(puzzleData.soloAlternative().trim());
+            }
+        }
+
+        if (puzzleData.type() == PuzzleType.EXTERNAL_DATA) {
+            persistExternalConfiguration(
+                    puzzle,
+                    puzzleData.externalConfig()
+            );
+        }
+
+        if (puzzleData.type() == PuzzleType.COLLABORATIVE) {
+            puzzle.setRequiredPlayers(
+                    puzzleData.collaborativeConfig().requiredPlayers()
+            );
+        }
+
+        Puzzle savedPuzzle = puzzleRepository.save(puzzle);
+
+        if (puzzleData.type() == PuzzleType.COLLABORATIVE) {
+            List<PuzzleContribution> contributions = new ArrayList<>();
+
+            List<MissionDefinitionDocument.ContributionData> configuredContributions =
+                    safe(puzzleData.collaborativeConfig().contributions());
+
+            for (int i = 0; i < configuredContributions.size(); i++) {
+                MissionDefinitionDocument.ContributionData contribution =
+                        configuredContributions.get(i);
+
+                contributions.add(
+                        new PuzzleContribution(
+                                savedPuzzle.getId(),
+                                contribution.key(),
+                                contribution.question(),
+                                contribution.correctAnswer(),
+                                i
+                        )
+                );
+            }
+
+            contributionRepository.saveAll(contributions);
+        }
     }
 
     /**

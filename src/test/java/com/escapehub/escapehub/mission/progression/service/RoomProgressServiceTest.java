@@ -12,6 +12,7 @@ import com.escapehub.escapehub.puzzle.entity.Puzzle;
 import com.escapehub.escapehub.puzzle.entity.SessionPuzzleProgress;
 import com.escapehub.escapehub.puzzle.repository.PuzzleRepository;
 import com.escapehub.escapehub.puzzle.repository.SessionPuzzleProgressRepository;
+import com.escapehub.escapehub.mission.resolution.service.MissionResolutionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -43,6 +44,8 @@ class RoomProgressServiceTest {
     private SessionEvidenceDiscoveryRepository evidenceDiscoveryRepository;
     @Mock
     private UnlockConditionEvaluator unlockConditionEvaluator;
+    @Mock
+    private MissionResolutionService missionResolutionService;
 
     private RoomProgressService roomProgressService;
 
@@ -58,7 +61,8 @@ class RoomProgressServiceTest {
                 puzzleProgressRepository,
                 evidenceRepository,
                 evidenceDiscoveryRepository,
-                unlockConditionEvaluator
+                unlockConditionEvaluator,
+                missionResolutionService
         );
     }
 

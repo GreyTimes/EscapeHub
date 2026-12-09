@@ -9,6 +9,7 @@ import com.escapehub.escapehub.mission.progression.entity.NodeProgressStatus;
 import com.escapehub.escapehub.mission.progression.entity.SessionNodeProgress;
 import com.escapehub.escapehub.mission.progression.repository.SessionNodeProgressRepository;
 import com.escapehub.escapehub.mission.progression.rules.UnlockConditionEvaluator;
+import com.escapehub.escapehub.mission.resolution.service.MissionResolutionService;
 import com.escapehub.escapehub.puzzle.entity.Puzzle;
 import com.escapehub.escapehub.puzzle.entity.SessionPuzzleProgress;
 import com.escapehub.escapehub.puzzle.repository.PuzzleRepository;
@@ -34,6 +35,7 @@ public class RoomProgressService {
     private final EvidenceRepository evidenceRepository;
     private final SessionEvidenceDiscoveryRepository evidenceDiscoveryRepository;
     private final UnlockConditionEvaluator unlockConditionEvaluator;
+    private final MissionResolutionService missionResolutionService;
 
     public RoomProgressService(
             SessionNodeProgressRepository nodeProgressRepository,
@@ -41,7 +43,8 @@ public class RoomProgressService {
             SessionPuzzleProgressRepository puzzleProgressRepository,
             EvidenceRepository evidenceRepository,
             SessionEvidenceDiscoveryRepository evidenceDiscoveryRepository,
-            UnlockConditionEvaluator unlockConditionEvaluator
+            UnlockConditionEvaluator unlockConditionEvaluator,
+            MissionResolutionService missionResolutionService
     ) {
         this.nodeProgressRepository = nodeProgressRepository;
         this.puzzleRepository = puzzleRepository;
@@ -49,6 +52,7 @@ public class RoomProgressService {
         this.evidenceRepository = evidenceRepository;
         this.evidenceDiscoveryRepository = evidenceDiscoveryRepository;
         this.unlockConditionEvaluator = unlockConditionEvaluator;
+        this.missionResolutionService = missionResolutionService;
     }
 
     @Transactional
@@ -136,19 +140,27 @@ public class RoomProgressService {
     }
 
     private boolean areCompletionRequirementsMet(UUID sessionId, UUID nodeId) {
+        if (missionResolutionService.isNodeBlockedForCompletion(sessionId, nodeId)) {
+            return false;
+        }
         return areAllPuzzlesSolved(sessionId, nodeId)
                 && isAllEvidenceDiscovered(sessionId, nodeId);
     }
 
     private boolean areAllPuzzlesSolved(UUID sessionId, UUID nodeId) {
-        List<Puzzle> puzzles = puzzleRepository.findByNodeId(nodeId);
-        if (puzzles.isEmpty()) {
-            return true;
+        List<UUID> puzzleIds;
+        if (missionResolutionService.hasResolution(sessionId)) {
+            puzzleIds = missionResolutionService.getResolvedPuzzleIdsForNode(sessionId, nodeId);
+        } else {
+            puzzleIds = puzzleRepository.findByNodeId(nodeId).stream()
+                    .filter(puzzle -> !puzzle.isAlternativeOnly())
+                    .map(Puzzle::getId)
+                    .toList();
         }
 
-        List<UUID> puzzleIds = puzzles.stream()
-                .map(Puzzle::getId)
-                .toList();
+        if (puzzleIds.isEmpty()) {
+            return true;
+        }
 
         Set<UUID> solvedPuzzleIds = puzzleProgressRepository
                 .findBySessionIdAndPuzzleIdIn(sessionId, puzzleIds).stream()

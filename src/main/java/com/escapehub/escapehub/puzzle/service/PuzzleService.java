@@ -7,6 +7,8 @@ import com.escapehub.escapehub.evidence.session.SessionEvidenceDiscoveryReposito
 import com.escapehub.escapehub.mission.map.entity.MissionNode;
 import com.escapehub.escapehub.mission.map.repository.MissionNodeRepository;
 import com.escapehub.escapehub.mission.progression.service.RoomProgressService;
+import com.escapehub.escapehub.mission.resolution.entity.SessionResolvedPuzzle;
+import com.escapehub.escapehub.mission.resolution.service.MissionResolutionService;
 import com.escapehub.escapehub.mission.session.entity.MissionSession;
 import com.escapehub.escapehub.mission.session.entity.MissionSessionStatus;
 import com.escapehub.escapehub.mission.session.entity.SessionMember;
@@ -16,18 +18,18 @@ import com.escapehub.escapehub.mission.session.service.MissionSessionService;
 import com.escapehub.escapehub.mission.session.service.SessionException;
 import com.escapehub.escapehub.puzzle.dto.PuzzleAnswerResponse;
 import com.escapehub.escapehub.puzzle.dto.PuzzleResponse;
+import com.escapehub.escapehub.puzzle.dto.PuzzleSearchResponse;
 import com.escapehub.escapehub.puzzle.entity.Puzzle;
 import com.escapehub.escapehub.puzzle.entity.PuzzleType;
 import com.escapehub.escapehub.puzzle.entity.SessionPuzzleProgress;
 import com.escapehub.escapehub.puzzle.handler.ExternalDataPuzzleConfiguration;
+import com.escapehub.escapehub.puzzle.handler.ExternalDataPuzzleConfiguration.ExternalSource;
 import com.escapehub.escapehub.puzzle.repository.PuzzleRepository;
 import com.escapehub.escapehub.puzzle.repository.SessionPuzzleProgressRepository;
-import com.escapehub.escapehub.puzzle.dto.PuzzleSearchResponse;
-import com.escapehub.escapehub.puzzle.handler.ExternalDataPuzzleConfiguration.ExternalSource;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -52,6 +54,7 @@ public class PuzzleService {
     private final SessionEvidenceDiscoveryRepository discoveryRepository;
     private final ExternalPuzzleEvaluationDelegate externalPuzzleEvaluationDelegate;
     private final ExternalPuzzleSearchDelegate externalPuzzleSearchDelegate;
+    private final MissionResolutionService missionResolutionService;
 
     public PuzzleService(
             PuzzleRepository puzzleRepository,
@@ -64,7 +67,8 @@ public class PuzzleService {
             EvidenceRepository evidenceRepository,
             SessionEvidenceDiscoveryRepository discoveryRepository,
             ExternalPuzzleEvaluationDelegate externalPuzzleEvaluationDelegate,
-            ExternalPuzzleSearchDelegate externalPuzzleSearchDelegate
+            ExternalPuzzleSearchDelegate externalPuzzleSearchDelegate,
+            MissionResolutionService missionResolutionService
     ) {
         this.puzzleRepository = puzzleRepository;
         this.progressRepository = progressRepository;
@@ -77,6 +81,7 @@ public class PuzzleService {
         this.discoveryRepository = discoveryRepository;
         this.externalPuzzleEvaluationDelegate = externalPuzzleEvaluationDelegate;
         this.externalPuzzleSearchDelegate = externalPuzzleSearchDelegate;
+        this.missionResolutionService = missionResolutionService;
     }
 
     @Transactional(readOnly = true)
@@ -93,7 +98,47 @@ public class PuzzleService {
         findNodeOfSessionOrThrow(session, nodeId);
         requirePlayerInRoom(member, nodeId);
 
-        List<Puzzle> puzzles = puzzleRepository.findByNodeId(nodeId);
+        if (missionResolutionService.hasResolution(sessionId)) {
+            List<SessionResolvedPuzzle> resolvedPuzzles =
+                    missionResolutionService.getResolvedPuzzlesForNode(session, nodeId);
+
+            if (resolvedPuzzles.isEmpty()) {
+                return List.of();
+            }
+
+            List<UUID> puzzleIds = resolvedPuzzles.stream()
+                    .map(SessionResolvedPuzzle::getPuzzleId)
+                    .toList();
+
+            Map<UUID, Puzzle> puzzlesById = puzzleRepository.findAllById(puzzleIds).stream()
+                    .collect(Collectors.toMap(Puzzle::getId, Function.identity()));
+
+            Map<UUID, SessionPuzzleProgress> progressByPuzzle = progressRepository
+                    .findBySessionIdAndPuzzleIdIn(sessionId, puzzleIds)
+                    .stream()
+                    .collect(Collectors.toMap(
+                            SessionPuzzleProgress::getPuzzleId,
+                            Function.identity()
+                    ));
+
+            List<PuzzleResponse> responses = new ArrayList<>();
+            for (SessionResolvedPuzzle resolved : resolvedPuzzles) {
+                Puzzle puzzle = puzzlesById.get(resolved.getPuzzleId());
+                if (puzzle == null) {
+                    continue;
+                }
+                responses.add(PuzzleResponse.from(
+                        puzzle,
+                        progressByPuzzle.get(puzzle.getId()),
+                        resolved.isEffectiveFinalPuzzle()
+                ));
+            }
+            return responses;
+        }
+
+        List<Puzzle> puzzles = puzzleRepository.findByNodeId(nodeId).stream()
+                .filter(puzzle -> !puzzle.isAlternativeOnly())
+                .toList();
 
         if (session.getMode().name().equals("SOLO")) {
             puzzles = puzzles.stream()
@@ -124,7 +169,6 @@ public class PuzzleService {
                 ))
                 .toList();
     }
-
 
     public PuzzleSearchResponse searchExternalPuzzle(
             UUID sessionId,
@@ -160,6 +204,7 @@ public class PuzzleService {
                         "Puzzle not found in this mission."
                 ));
 
+        requirePuzzleAvailableInSession(session, puzzle);
         requirePlayerInRoom(member, node.getId());
 
         if (puzzle.getType() != PuzzleType.EXTERNAL_DATA) {
@@ -218,7 +263,6 @@ public class PuzzleService {
         );
     }
 
-
     @Transactional
     public PuzzleAnswerResponse submitAnswer(
             UUID sessionId,
@@ -258,6 +302,7 @@ public class PuzzleService {
                         "Puzzle not found in this mission."
                 ));
 
+        SessionResolvedPuzzle resolvedPuzzle = requirePuzzleAvailableInSession(session, puzzle);
         requirePlayerInRoom(member, node.getId());
 
         if (puzzle.getType() == PuzzleType.COLLABORATIVE) {
@@ -267,7 +312,11 @@ public class PuzzleService {
             );
         }
 
-        MissionSession activeSession = puzzle.isFinalPuzzle()
+        boolean effectiveFinalPuzzle = resolvedPuzzle != null
+                ? resolvedPuzzle.isEffectiveFinalPuzzle()
+                : puzzle.isFinalPuzzle();
+
+        MissionSession activeSession = effectiveFinalPuzzle
                 ? lockActiveSession(sessionId)
                 : session;
 
@@ -286,8 +335,8 @@ public class PuzzleService {
             );
         }
 
-        if (puzzle.isFinalPuzzle()) {
-            requireRequiredEvidenceDiscovered(activeSession, puzzle);
+        if (effectiveFinalPuzzle) {
+            requireRequiredEvidenceDiscovered(activeSession, puzzle, resolvedPuzzle);
         }
 
         /*
@@ -339,7 +388,7 @@ public class PuzzleService {
 
         boolean missionCompleted = false;
 
-        if (puzzle.isFinalPuzzle()) {
+        if (effectiveFinalPuzzle) {
             missionSessionService.completeSession(activeSession);
             missionCompleted = true;
         }
@@ -354,6 +403,30 @@ public class PuzzleService {
                         ? "Correct! You completed the mission."
                         : "Correct!"
         );
+    }
+
+    private SessionResolvedPuzzle requirePuzzleAvailableInSession(
+            MissionSession session,
+            Puzzle puzzle
+    ) {
+        if (missionResolutionService.hasResolution(session.getId())) {
+            return missionResolutionService.findResolvedPuzzle(session, puzzle.getId())
+                    .orElseThrow(() -> new SessionException(
+                            SessionException.Reason.PUZZLE_NOT_AVAILABLE_IN_SESSION,
+                            "This puzzle is not available in the current session."
+                    ));
+        }
+
+        if (puzzle.isAlternativeOnly()
+                || (session.getMode().name().equals("SOLO")
+                && puzzle.getType() == PuzzleType.COLLABORATIVE)) {
+            throw new SessionException(
+                    SessionException.Reason.PUZZLE_NOT_AVAILABLE_IN_SESSION,
+                    "This puzzle is not available in the current session."
+            );
+        }
+
+        return null;
     }
 
     private ExternalDataPuzzleConfiguration buildExternalConfiguration(
@@ -402,9 +475,12 @@ public class PuzzleService {
 
     private void requireRequiredEvidenceDiscovered(
             MissionSession session,
-            Puzzle puzzle
+            Puzzle puzzle,
+            SessionResolvedPuzzle resolvedPuzzle
     ) {
-        Set<String> requiredKeys = puzzle.getRequiredEvidenceKeys();
+        Set<String> requiredKeys = resolvedPuzzle != null
+                ? missionResolutionService.getEffectiveRequiredEvidenceKeys(puzzle, resolvedPuzzle)
+                : puzzle.getRequiredEvidenceKeys();
 
         if (requiredKeys == null || requiredKeys.isEmpty()) {
             return;

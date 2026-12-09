@@ -23,6 +23,7 @@ import com.escapehub.escapehub.puzzle.entity.PuzzleType;
 import com.escapehub.escapehub.puzzle.entity.SessionPuzzleProgress;
 import com.escapehub.escapehub.puzzle.repository.PuzzleRepository;
 import com.escapehub.escapehub.puzzle.repository.SessionPuzzleProgressRepository;
+import com.escapehub.escapehub.mission.resolution.service.MissionResolutionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -75,6 +76,9 @@ class CollaborativePuzzleServiceTest {
     @Mock
     private MissionSessionService missionSessionService;
 
+    @Mock
+    private MissionResolutionService missionResolutionService;
+
     private CollaborativePuzzleService service;
 
     private final UUID sessionId = UUID.randomUUID();
@@ -108,7 +112,8 @@ class CollaborativePuzzleServiceTest {
                 evidenceRepository,
                 discoveryRepository,
                 roomProgressService,
-                missionSessionService
+                missionSessionService,
+                missionResolutionService
         );
 
         session = new MissionSession(

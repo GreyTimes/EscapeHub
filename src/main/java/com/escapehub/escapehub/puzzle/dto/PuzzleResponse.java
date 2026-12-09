@@ -1,4 +1,3 @@
-
 package com.escapehub.escapehub.puzzle.dto;
 
 import com.escapehub.escapehub.puzzle.entity.Puzzle;
@@ -23,6 +22,14 @@ public record PuzzleResponse(
             Puzzle puzzle,
             SessionPuzzleProgress progress
     ) {
+        return from(puzzle, progress, puzzle.isFinalPuzzle());
+    }
+
+    public static PuzzleResponse from(
+            Puzzle puzzle,
+            SessionPuzzleProgress progress,
+            boolean effectiveFinalPuzzle
+    ) {
         boolean isExternalData =
                 puzzle.getType() == PuzzleType.EXTERNAL_DATA;
 
@@ -30,7 +37,7 @@ public record PuzzleResponse(
                 puzzle.getId(),
                 puzzle.getNodeId(),
                 puzzle.getQuestion(),
-                puzzle.isFinalPuzzle(),
+                effectiveFinalPuzzle,
                 progress != null && progress.isSolved(),
                 progress != null ? progress.getAttemptsUsed() : 0,
                 puzzle.getType(),

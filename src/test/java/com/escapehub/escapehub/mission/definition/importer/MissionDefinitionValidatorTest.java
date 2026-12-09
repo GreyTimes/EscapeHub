@@ -518,6 +518,137 @@ class MissionDefinitionValidatorTest {
         );
     }
 
+    @Test
+    void acceptsCollaborativePuzzleWithValidSoloAlternative() {
+        MissionDefinitionDocument base = validDocument(List.of());
+
+        MissionDefinitionDocument.PuzzleData collaborative =
+                new MissionDefinitionDocument.PuzzleData(
+                        "team-gate",
+                        "entry",
+                        "Work together.",
+                        null,
+                        false,
+                        List.of(),
+                        PuzzleType.COLLABORATIVE,
+                        null,
+                        new MissionDefinitionDocument.CollaborativePuzzleConfiguration(
+                                2,
+                                List.of(
+                                        new MissionDefinitionDocument.ContributionData("a", "QA?", "A"),
+                                        new MissionDefinitionDocument.ContributionData("b", "QB?", "B")
+                                )
+                        ),
+                        false,
+                        "solo-gate"
+                );
+
+        MissionDefinitionDocument.PuzzleData alternative =
+                new MissionDefinitionDocument.PuzzleData(
+                        "solo-gate",
+                        "entry",
+                        "Solve solo.",
+                        "SOLO",
+                        false
+                );
+
+        MissionDefinitionDocument document = new MissionDefinitionDocument(
+                base.schemaVersion(),
+                base.mission(),
+                base.nodes(),
+                base.connections(),
+                List.of(collaborative),
+                base.evidence(),
+                base.inventoryItems(),
+                base.unlockRules(),
+                List.of(alternative)
+        );
+
+        assertDoesNotThrow(() -> validator.validate(document));
+    }
+
+    @Test
+    void rejectsUnknownSoloAlternativeReference() {
+        MissionDefinitionDocument base = validDocument(List.of());
+
+        MissionDefinitionDocument.PuzzleData collaborative =
+                new MissionDefinitionDocument.PuzzleData(
+                        "team-gate",
+                        "entry",
+                        "Work together.",
+                        null,
+                        false,
+                        List.of(),
+                        PuzzleType.COLLABORATIVE,
+                        null,
+                        new MissionDefinitionDocument.CollaborativePuzzleConfiguration(
+                                2,
+                                List.of(
+                                        new MissionDefinitionDocument.ContributionData("a", "QA?", "A"),
+                                        new MissionDefinitionDocument.ContributionData("b", "QB?", "B")
+                                )
+                        ),
+                        false,
+                        "missing-alternative"
+                );
+
+        MissionDefinitionDocument document = new MissionDefinitionDocument(
+                base.schemaVersion(),
+                base.mission(),
+                base.nodes(),
+                base.connections(),
+                List.of(collaborative),
+                base.evidence(),
+                base.inventoryItems(),
+                base.unlockRules(),
+                List.of()
+        );
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+
+        assertTrue(exception.getMessage().contains("unknown alternative puzzle"));
+    }
+
+    @Test
+    void rejectsCollaborativePuzzleInsideAlternativePuzzles() {
+        MissionDefinitionDocument base = validDocument(List.of());
+
+        MissionDefinitionDocument.PuzzleData badAlternative =
+                new MissionDefinitionDocument.PuzzleData(
+                        "bad-alt",
+                        "entry",
+                        "Cannot be collaborative.",
+                        null,
+                        false,
+                        List.of(),
+                        PuzzleType.COLLABORATIVE,
+                        null,
+                        null
+                );
+
+        MissionDefinitionDocument document = new MissionDefinitionDocument(
+                base.schemaVersion(),
+                base.mission(),
+                base.nodes(),
+                base.connections(),
+                base.puzzles(),
+                base.evidence(),
+                base.inventoryItems(),
+                base.unlockRules(),
+                List.of(badAlternative)
+        );
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+
+        assertTrue(exception.getMessage().contains("must not be COLLABORATIVE"));
+    }
+
     private MissionDefinitionDocument.NodeData node(
             String key,
             boolean startNode
