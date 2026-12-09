@@ -1,8 +1,20 @@
-
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 
 import RoomPuzzles from './RoomPuzzles';
+
+vi.mock('./CollaborativePuzzle', () => ({
+    default: ({ sessionId, puzzle, syncVersion }) => (
+        <div
+            data-testid="collaborative-puzzle"
+            data-session-id={sessionId}
+            data-puzzle-id={puzzle.id}
+            data-sync-version={syncVersion}
+        >
+            {puzzle.question}
+        </div>
+    )
+}));
 
 function createPuzzleState(overrides = {}) {
     return {
@@ -146,6 +158,33 @@ describe('RoomPuzzles', () => {
                 name: 'Submit Answer'
             })
         ).toBeInTheDocument();
+    });
+
+    it('renders COLLABORATIVE puzzles via the CollaborativePuzzle component', () => {
+        render(
+            <RoomPuzzles
+                sessionId="session-79"
+                syncVersion={3}
+                puzzleState={createPuzzleState({
+                    puzzles: [
+                        {
+                            id: 'collab-1',
+                            type: 'COLLABORATIVE',
+                            question: 'Work together to solve this.',
+                            attemptsUsed: 0,
+                            solved: false
+                        }
+                    ]
+                })}
+            />
+        );
+
+        const collab = screen.getByTestId('collaborative-puzzle');
+        expect(collab).toBeInTheDocument();
+        expect(collab).toHaveAttribute('data-session-id', 'session-79');
+        expect(collab).toHaveAttribute('data-puzzle-id', 'collab-1');
+        expect(collab).toHaveAttribute('data-sync-version', '3');
+        expect(collab).toHaveTextContent('Work together to solve this.');
     });
 
     it('preserves the answer submission behavior', () => {

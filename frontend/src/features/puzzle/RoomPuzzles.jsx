@@ -1,6 +1,12 @@
 import GameState from '../../components/GameState';
+import CollaborativePuzzle from './CollaborativePuzzle';
 
-function RoomPuzzles({ puzzleState }) {
+function RoomPuzzles({
+    sessionId,
+    puzzleState,
+    syncVersion = 0,
+    onProgressChanged
+}) {
     if (!puzzleState) {
         return (
             <div className="room-section room-puzzles">
@@ -42,6 +48,13 @@ function RoomPuzzles({ puzzleState }) {
         (puzzle) =>
             puzzle.type == null || puzzle.type === 'QUESTION'
     );
+
+    const collaborativePuzzles = puzzles.filter(
+        (puzzle) => puzzle.type === 'COLLABORATIVE'
+    );
+
+    const hasRoomPuzzles =
+        questionPuzzles.length > 0 || collaborativePuzzles.length > 0;
 
     if (!available) {
         return (
@@ -124,7 +137,7 @@ function RoomPuzzles({ puzzleState }) {
                 />
             )}
 
-            {questionPuzzles.length === 0 ? (
+            {!hasRoomPuzzles ? (
                 <GameState
                     variant="empty"
                     title={
@@ -139,105 +152,117 @@ function RoomPuzzles({ puzzleState }) {
                     }
                 />
             ) : (
-                questionPuzzles.map((puzzle) => {
-                    const result = results[puzzle.id];
+                <>
+                    {questionPuzzles.map((puzzle) => {
+                        const result = results[puzzle.id];
 
-                    const submissionError =
-                        submissionErrors[puzzle.id];
+                        const submissionError =
+                            submissionErrors[puzzle.id];
 
-                    const isSolved = puzzle.solved;
+                        const isSolved = puzzle.solved;
 
-                    const isSubmitting =
-                        submittingId === puzzle.id;
+                        const isSubmitting =
+                            submittingId === puzzle.id;
 
-                    return (
-                        <div
-                            key={puzzle.id}
-                            style={{
-                                border: '1px solid #d1d5db',
-                                borderRadius: '8px',
-                                padding: '12px',
-                                marginBottom: '12px'
-                            }}
-                        >
-                            <h5>
-                                {puzzle.finalPuzzle
-                                    ? 'Final Puzzle'
-                                    : 'Investigation Puzzle'}
-                            </h5>
+                        return (
+                            <div
+                                key={puzzle.id}
+                                style={{
+                                    border: '1px solid #d1d5db',
+                                    borderRadius: '8px',
+                                    padding: '12px',
+                                    marginBottom: '12px'
+                                }}
+                            >
+                                <h5>
+                                    {puzzle.finalPuzzle
+                                        ? 'Final Puzzle'
+                                        : 'Investigation Puzzle'}
+                                </h5>
 
-                            <p>{puzzle.question}</p>
+                                <p>{puzzle.question}</p>
 
-                            {isSolved ? (
-                                <p style={{ color: 'green' }}>
-                                    Puzzle solved.
+                                {isSolved ? (
+                                    <p style={{ color: 'green' }}>
+                                        Puzzle solved.
+                                    </p>
+                                ) : (
+                                    <>
+                                        <input
+                                            type="text"
+                                            value={answers[puzzle.id] ?? ''}
+                                            onChange={(event) =>
+                                                handleAnswerChange(
+                                                    puzzle.id,
+                                                    event.target.value
+                                                )
+                                            }
+                                            placeholder="Enter your answer..."
+                                            disabled={isSubmitting}
+                                        />
+
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                submitAnswer(puzzle.id)
+                                            }
+                                            disabled={
+                                                isSubmitting ||
+                                                !answers[puzzle.id]?.trim()
+                                            }
+                                            style={{ marginLeft: '8px' }}
+                                        >
+                                            {isSubmitting
+                                                ? 'Checking...'
+                                                : submissionError?.retryable
+                                                    ? 'Retry'
+                                                    : 'Submit Answer'}
+                                        </button>
+                                    </>
+                                )}
+
+                                <p>
+                                    <small>
+                                        Attempts: {puzzle.attemptsUsed ?? 0}
+                                    </small>
                                 </p>
-                            ) : (
-                                <>
-                                    <input
-                                        type="text"
-                                        value={answers[puzzle.id] ?? ''}
-                                        onChange={(event) =>
-                                            handleAnswerChange(
-                                                puzzle.id,
-                                                event.target.value
-                                            )
-                                        }
-                                        placeholder="Enter your answer..."
-                                        disabled={isSubmitting}
-                                    />
 
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            submitAnswer(puzzle.id)
-                                        }
-                                        disabled={
-                                            isSubmitting ||
-                                            !answers[puzzle.id]?.trim()
-                                        }
-                                        style={{ marginLeft: '8px' }}
+                                {submissionError && (
+                                    <p role="alert">
+                                        {submissionError.message}
+                                    </p>
+                                )}
+
+                                {result && (
+                                    <p
+                                        role="status"
+                                        style={{
+                                            color: result.correct
+                                                ? 'green'
+                                                : 'crimson'
+                                        }}
                                     >
-                                        {isSubmitting
-                                            ? 'Checking...'
-                                            : submissionError?.retryable
-                                                ? 'Retry'
-                                                : 'Submit Answer'}
-                                    </button>
-                                </>
-                            )}
+                                        {result.message}
+                                    </p>
+                                )}
 
-                            <p>
-                                <small>
-                                    Attempts: {puzzle.attemptsUsed ?? 0}
-                                </small>
-                            </p>
+                                {result?.missionCompleted && (
+                                    <h4>Mission completed!</h4>
+                                )}
+                            </div>
+                        );
+                    })}
 
-                            {submissionError && (
-                                <p role="alert">
-                                    {submissionError.message}
-                                </p>
-                            )}
-
-                            {result && (
-                                <p
-                                    role="status"
-                                    style={{
-                                        color: result.correct
-                                            ? 'green'
-                                            : 'crimson'
-                                    }}
-                                >
-                                    {result.message}
-                                </p>
-                            )}
-
-                            {result?.missionCompleted && (
-                                <h4>Mission completed!</h4>
-                            )}
-                        </div>
-                    );
-                })
+                    {collaborativePuzzles.map((puzzle) => (
+                        <CollaborativePuzzle
+                            key={puzzle.id}
+                            sessionId={sessionId}
+                            puzzle={puzzle}
+                            syncVersion={syncVersion}
+                            onProgressChanged={onProgressChanged}
+                        />
+                    ))}
+                </>
             )}
         </div>
     );

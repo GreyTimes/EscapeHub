@@ -1,4 +1,3 @@
-
 import { apiRequest } from '../../services/api';
 
 export async function getRoomPuzzles(sessionId, nodeId) {
@@ -25,6 +24,25 @@ export function searchExternalPuzzle(sessionId, puzzleId, query) {
         {
             method: 'POST',
             body: { query }
+        }
+    );
+}
+
+export function getCollaborativeContribution(sessionId, puzzleId) {
+    return apiRequest(
+        `/sessions/${sessionId}/puzzles/${puzzleId}/contribution`,
+        {
+            silentError: true
+        }
+    );
+}
+
+export function submitCollaborativeContribution(sessionId, puzzleId, answer) {
+    return apiRequest(
+        `/sessions/${sessionId}/puzzles/${puzzleId}/contributions/submit`,
+        {
+            method: 'POST',
+            body: { answer }
         }
     );
 }
