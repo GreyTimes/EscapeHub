@@ -635,6 +635,7 @@ function InvestigationMap({
                         sessionId={sessionId}
                         room={selectedNode}
                         puzzleState={puzzleState}
+                        syncVersion={syncVersion}
                         isCurrent={
                             selectedNode?.id ===
                             currentMapData.currentNodeId
