@@ -117,21 +117,8 @@ function TeamsPage({
             <h2>Team Setup</h2>
 
             {!team ? (
-                <div
-                    style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-                        gap: '20px',
-                        marginTop: '16px'
-                    }}
-                >
-                    <div
-                        style={{
-                            padding: '16px',
-                            border: '1px solid #d1d5db',
-                            borderRadius: '8px'
-                        }}
-                    >
+                <div className="team-setup__grid">
+                    <div className="app-card team-card">
                         <h3>Create a New Team</h3>
 
                         <CreateTeamForm
@@ -139,13 +126,7 @@ function TeamsPage({
                         />
                     </div>
 
-                    <div
-                        style={{
-                            padding: '16px',
-                            border: '1px solid #d1d5db',
-                            borderRadius: '8px'
-                        }}
-                    >
+                    <div className="app-card team-card">
                         <h3>Join an Existing Team</h3>
 
                         <JoinTeamForm
@@ -167,6 +148,12 @@ function TeamsPage({
                         <LobbyPage
                             initialLobby={lobby}
                             currentUserId={currentUserId}
+                            memberNames={Object.fromEntries(
+                                (team.members ?? []).map((member) => [
+                                    member.userId,
+                                    member.displayName
+                                ])
+                            )}
                             onSessionStarted={onSessionStarted}
                         />
                     )}
@@ -196,7 +183,7 @@ function TeamsPage({
             )}
 
             {!team && (
-                <div style={{ marginTop: '20px' }}>
+                <div className="team-setup__actions">
                     <button
                         type="button"
                         onClick={onBack}

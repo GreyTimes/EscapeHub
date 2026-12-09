@@ -24,21 +24,8 @@ function TeamDetails({ team }) {
 
             <p>Share this invitation code with your teammates:</p>
 
-            <div
-                style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '12px',
-                    margin: '12px 0'
-                }}
-            >
-                <code
-                    style={{
-                        fontSize: '24px',
-                        fontWeight: 'bold',
-                        letterSpacing: '3px'
-                    }}
-                >
+            <div className="team-code">
+                <code className="team-code__value">
                     {team.joinCode}
                 </code>
 

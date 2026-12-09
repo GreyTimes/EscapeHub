@@ -10,6 +10,7 @@ import LobbyMembers from './LobbyMembers';
 function LobbyPage({
                        initialLobby,
                        currentUserId,
+                       memberNames = {},
                        onSessionStarted
                    }) {
     const [lobby, setLobby] = useState(initialLobby);
@@ -51,7 +52,7 @@ function LobbyPage({
     const hasEnoughParticipants = members.length >= 2;
 
     return (
-        <section style={{ marginTop: '20px' }}>
+        <section className="app-card lobby-card">
             <h3>Team Lobby</h3>
 
             <p>
@@ -70,6 +71,8 @@ function LobbyPage({
             <LobbyMembers
                 members={members}
                 createdByUserId={lobby.createdByUserId}
+                currentUserId={currentUserId}
+                memberNames={memberNames}
             />
 
             <button
@@ -81,9 +84,10 @@ function LobbyPage({
             </button>
 
             {lobby.status === 'WAITING' && isLeader && (
-                <div style={{ marginTop: '16px' }}>
+                <div className="lobby-card__actions">
                     <button
                         type="button"
+                        className="button button--primary"
                         onClick={handleStartMission}
                         disabled={loading || !hasEnoughParticipants}
                     >

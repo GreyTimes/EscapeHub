@@ -19,7 +19,8 @@ function MapRoom({
                      isConnected,
                      isSelected,
                      disabled,
-                     onSelect
+                     onSelect,
+                     objectiveSummary = null
                  }) {
     const isUnlocked = node.unlocked !== false;
     const isCompleted = node.progressStatus === 'COMPLETED';
@@ -61,6 +62,20 @@ function MapRoom({
                         ? 'Locked'
                         : formatProgressStatus(node.progressStatus)}
             </span>
+
+            {objectiveSummary && objectiveSummary.total > 0 && (
+                <span
+                    className="map-room__progress"
+                    aria-label={`${objectiveSummary.done} of ${objectiveSummary.total} objectives complete`}
+                >
+                    <span
+                        className="map-room__progress-fill"
+                        style={{
+                            width: `${Math.round((objectiveSummary.done / objectiveSummary.total) * 100)}%`
+                        }}
+                    />
+                </span>
+            )}
         </button>
     );
 }

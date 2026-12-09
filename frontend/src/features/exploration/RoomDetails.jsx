@@ -1,6 +1,7 @@
 import RoomPuzzles from '../puzzle/RoomPuzzles';
 import AvailableEvidence from '../evidence/AvailableEvidence';
 import AvailableRoomItems from '../inventory/AvailableRoomItems';
+import RoomObjectives from './RoomObjectives';
 
 function formatProgressStatus(status) {
     switch (status) {
@@ -26,7 +27,9 @@ function RoomDetails({
                          syncVersion = 0,
                          playersHere = [],
                          inventoryFull = false,
-                         onInventoryChanged
+                         onInventoryChanged,
+                         roomObjectives = null,
+                         onFocusSection
                      }) {
     if (!room) {
         return (
@@ -127,7 +130,21 @@ function RoomDetails({
 
                 {isCurrent && (
                     <>
-                        <div className="room-details__section">
+                        {roomObjectives && (
+                            <div className="room-details__section">
+                                <RoomObjectives
+                                    objectives={roomObjectives.objectives}
+                                    summary={roomObjectives.summary}
+                                    ready={roomObjectives.ready}
+                                    onFocusSection={onFocusSection}
+                                />
+                            </div>
+                        )}
+
+                        <div
+                            className="room-details__section"
+                            id="room-section-evidence"
+                        >
                             <AvailableEvidence
                                 sessionId={sessionId}
                                 roomId={room.id}
@@ -135,7 +152,10 @@ function RoomDetails({
                             />
                         </div>
 
-                        <div className="room-details__section">
+                        <div
+                            className="room-details__section"
+                            id="room-section-puzzles"
+                        >
                             <RoomPuzzles
                                 sessionId={sessionId}
                                 puzzleState={puzzleState}
@@ -144,7 +164,10 @@ function RoomDetails({
                             />
                         </div>
 
-                        <div className="room-details__section">
+                        <div
+                            className="room-details__section"
+                            id="room-section-items"
+                        >
                             <AvailableRoomItems
                                 sessionId={sessionId}
                                 roomId={room.id}

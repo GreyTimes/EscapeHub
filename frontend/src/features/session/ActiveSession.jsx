@@ -16,6 +16,7 @@ import {
     getPlayerInventory,
     INVENTORY_SLOTS
 } from '../inventory/inventoryApi';
+import { apiRequest } from '../../services/api';
 
 import '../../styles/game.css';
 
@@ -38,12 +39,72 @@ function ActiveSession({
 
     const [journalRefreshTrigger, setJournalRefreshTrigger] = useState(0);
 
+    const [playerNames, setPlayerNames] = useState({});
+    const [catalogueTitle, setCatalogueTitle] = useState(null);
+
     useEffect(() => {
         setCurrentSession(session);
     }, [session]);
 
     const sessionId = currentSession.id;
     const isActive = currentSession.status === 'ACTIVE';
+
+    const knownTitle =
+        mission?.title ??
+        currentSession.missionTitle ??
+        currentSession.mission?.title ??
+        null;
+
+    const missionVersionId = currentSession.missionVersionId;
+
+    useEffect(() => {
+        if (knownTitle || !missionVersionId) {
+            return undefined;
+        }
+
+        let cancelled = false;
+
+        apiRequest('/missions', { silentError: true })
+            .then((missions) => {
+                if (cancelled || !Array.isArray(missions)) {
+                    return;
+                }
+
+                const match = missions.find(
+                    (entry) => entry.missionVersionId === missionVersionId
+                );
+
+                if (match?.title) {
+                    setCatalogueTitle(match.title);
+                }
+            })
+            .catch(() => {});
+
+        return () => {
+            cancelled = true;
+        };
+    }, [knownTitle, missionVersionId]);
+
+    const handlePlayersChanged = useCallback((players) => {
+        const names = {};
+
+        for (const player of players) {
+            names[player.userId] = player.currentPlayer
+                ? 'You'
+                : player.displayName;
+        }
+
+        setPlayerNames((previous) => {
+            const previousKeys = Object.keys(previous);
+            const nextKeys = Object.keys(names);
+
+            const unchanged =
+                previousKeys.length === nextKeys.length &&
+                nextKeys.every((key) => previous[key] === names[key]);
+
+            return unchanged ? previous : names;
+        });
+    }, []);
 
     async function loadInventory() {
         if (!sessionId) {
@@ -156,11 +217,7 @@ function ActiveSession({
         );
     }
 
-    const missionTitle =
-        mission?.title ??
-        currentSession.missionTitle ??
-        currentSession.mission?.title ??
-        'Active Mission';
+    const missionTitle = knownTitle ?? catalogueTitle ?? 'Active Mission';
 
     const shortSessionId = sessionId
         ? sessionId.substring(0, 8)
@@ -185,11 +242,9 @@ function ActiveSession({
                                 : 'Solo investigation'}
                         </span>
 
-                        <span>Session #{shortSessionId}</span>
-
-                        {currentSession.teamId && (
-                            <span>Team session</span>
-                        )}
+                        <span className="active-session__session-id">
+                            Session #{shortSessionId}
+                        </span>
                     </div>
                 </div>
 
@@ -231,6 +286,7 @@ function ActiveSession({
             <EvidenceJournal
                 sessionId={sessionId}
                 refreshTrigger={journalRefreshTrigger}
+                playerNames={playerNames}
             />
 
             {/* 3. Map and current room */}
@@ -241,6 +297,7 @@ function ActiveSession({
                     inventoryFull={inventory.length >= INVENTORY_SLOTS}
                     onInventoryChanged={loadInventory}
                     onProgressChanged={handleProgressChanged}
+                    onPlayersChanged={handlePlayersChanged}
                     syncVersion={syncVersion}
                 />
             )}

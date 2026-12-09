@@ -190,13 +190,21 @@ function GameApplication() {
                         </p>
                     )}
 
-                    <section className="app-environment">
-                        <h2>Environment</h2>
-                        <p>Backend: {backendStatus}</p>
-                    </section>
+                    {backendStatus !== 'Connected' &&
+                        backendStatus !== 'Checking...' && (
+                        <section
+                            className="app-environment app-environment--warning"
+                            role="status"
+                        >
+                            <h2>Connection problem</h2>
+                            <p>Backend: {backendStatus}</p>
+                        </section>
+                    )}
+
+                    <div className="app-screen">
 
                     {recoveryStatus === 'checking' ? (
-                        <section>
+                        <section className="app-card app-card--quiet">
                             <h2>Checking for an active mission...</h2>
 
                             <p>
@@ -205,13 +213,14 @@ function GameApplication() {
                             </p>
                         </section>
                     ) : recoveryStatus === 'error' ? (
-                        <section>
+                        <section className="app-card">
                             <h2>Unable to check your active mission</h2>
 
                             <p role="alert">{recoveryError}</p>
 
                             <button
                                 type="button"
+                                className="button button--primary"
                                 onClick={() =>
                                     setRecoveryAttempt((attempt) => attempt + 1)
                                 }
@@ -220,31 +229,43 @@ function GameApplication() {
                             </button>
                         </section>
                     ) : recoverableSession ? (
-                        <section>
+                        <section className="app-card resume-card">
+                            <span className="app-card__eyebrow">
+                                INVESTIGATION IN PROGRESS
+                            </span>
+
                             <h2>Active Mission Found</h2>
 
                             <p>
                                 You already have an active mission saved.
+                                Pick up where you left off.
                             </p>
 
-                            <p>
-                                Mode:{' '}
-                                <strong>{recoverableSession.mode}</strong>
-                            </p>
+                            <dl className="resume-card__facts">
+                                <div>
+                                    <dt>Mode</dt>
+                                    <dd>
+                                        {recoverableSession.mode === 'TEAM'
+                                            ? 'Team'
+                                            : 'Solo'}
+                                    </dd>
+                                </div>
 
-                            <p>
-                                Started:{' '}
-                                <strong>
-                                    {recoverableSession.startedAt
-                                        ? new Date(
-                                            recoverableSession.startedAt
-                                        ).toLocaleString()
-                                        : 'Unknown'}
-                                </strong>
-                            </p>
+                                <div>
+                                    <dt>Started</dt>
+                                    <dd>
+                                        {recoverableSession.startedAt
+                                            ? new Date(
+                                                recoverableSession.startedAt
+                                            ).toLocaleString()
+                                            : 'Unknown'}
+                                    </dd>
+                                </div>
+                            </dl>
 
                             <button
                                 type="button"
+                                className="button button--primary"
                                 onClick={handleContinueMission}
                             >
                                 Continue Mission
@@ -265,14 +286,10 @@ function GameApplication() {
                             onBack={() => setInTeamSetup(false)}
                         />
                     ) : (
-                        <div>
-                            <p>
-                                Selected mission:{' '}
-                                <strong>{selectedMission.title}</strong>
-                            </p>
-
+                        <div className="mission-setup">
                             <button
                                 type="button"
+                                className="button button--secondary mission-setup__back"
                                 onClick={() => setSelectedMission(null)}
                             >
                                 Back to Missions
@@ -283,11 +300,14 @@ function GameApplication() {
                                 missionVersionId={
                                     selectedMission.missionVersionId
                                 }
+                                missionTitle={selectedMission.title}
+                                missionDescription={selectedMission.description}
                                 onSoloStarted={setStartedSession}
                                 onTeamSelected={() => setInTeamSetup(true)}
                             />
                         </div>
                     )}
+                    </div>
                 </>
             )}
         </main>
