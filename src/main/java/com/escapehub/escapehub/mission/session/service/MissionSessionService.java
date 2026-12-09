@@ -1,28 +1,32 @@
 package com.escapehub.escapehub.mission.session.service;
 
-import com.escapehub.escapehub.mission.session.entity.MissionSession;
-import com.escapehub.escapehub.mission.session.entity.MissionSessionStatus;
-import com.escapehub.escapehub.mission.session.entity.SessionMember;
-import com.escapehub.escapehub.mission.session.entity.SessionMode;
-import com.escapehub.escapehub.mission.session.repository.MissionSessionRepository;
-import com.escapehub.escapehub.mission.session.repository.SessionMemberRepository;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import com.escapehub.escapehub.mission.map.entity.MissionNode;
-import com.escapehub.escapehub.mission.map.repository.MissionNodeRepository;
-import com.escapehub.escapehub.mission.session.entity.ParticipationStatus;
-import com.escapehub.escapehub.mission.progression.service.RoomProgressService;
-import com.escapehub.escapehub.mission.session.dto.MissionResultResponse;
 import com.escapehub.escapehub.evidence.entity.Evidence;
 import com.escapehub.escapehub.evidence.repository.EvidenceRepository;
 import com.escapehub.escapehub.evidence.session.SessionEvidenceDiscovery;
 import com.escapehub.escapehub.evidence.session.SessionEvidenceDiscoveryRepository;
+import com.escapehub.escapehub.mission.map.entity.MissionNode;
+import com.escapehub.escapehub.mission.map.repository.MissionNodeRepository;
+import com.escapehub.escapehub.mission.progression.service.RoomProgressService;
+import com.escapehub.escapehub.mission.resolution.entity.SessionResolvedPuzzle;
+import com.escapehub.escapehub.mission.resolution.model.ResolvedMissionPlan;
+import com.escapehub.escapehub.mission.resolution.service.MissionResolutionService;
+import com.escapehub.escapehub.mission.session.dto.MissionResultResponse;
+import com.escapehub.escapehub.mission.session.entity.MissionSession;
+import com.escapehub.escapehub.mission.session.entity.MissionSessionStatus;
+import com.escapehub.escapehub.mission.session.entity.ParticipationStatus;
+import com.escapehub.escapehub.mission.session.entity.SessionMember;
+import com.escapehub.escapehub.mission.session.entity.SessionMode;
+import com.escapehub.escapehub.mission.session.repository.MissionSessionRepository;
+import com.escapehub.escapehub.mission.session.repository.SessionMemberRepository;
 import com.escapehub.escapehub.puzzle.entity.Puzzle;
 import com.escapehub.escapehub.puzzle.entity.SessionPuzzleProgress;
 import com.escapehub.escapehub.puzzle.repository.PuzzleRepository;
 import com.escapehub.escapehub.puzzle.repository.SessionPuzzleProgressRepository;
 import com.escapehub.escapehub.user.entity.User;
 import com.escapehub.escapehub.user.repository.UserRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
@@ -47,6 +51,7 @@ public class MissionSessionService {
     private final SessionEvidenceDiscoveryRepository evidenceDiscoveryRepository;
     private final EvidenceRepository evidenceRepository;
     private final UserRepository userRepository;
+    private final MissionResolutionService missionResolutionService;
 
     public MissionSessionService(
             MissionSessionRepository sessionRepository,
@@ -57,7 +62,8 @@ public class MissionSessionService {
             PuzzleRepository puzzleRepository,
             SessionEvidenceDiscoveryRepository evidenceDiscoveryRepository,
             EvidenceRepository evidenceRepository,
-            UserRepository userRepository
+            UserRepository userRepository,
+            MissionResolutionService missionResolutionService
     ) {
         this.sessionRepository = sessionRepository;
         this.memberRepository = memberRepository;
@@ -68,6 +74,7 @@ public class MissionSessionService {
         this.evidenceDiscoveryRepository = evidenceDiscoveryRepository;
         this.evidenceRepository = evidenceRepository;
         this.userRepository = userRepository;
+        this.missionResolutionService = missionResolutionService;
     }
 
     @Transactional
@@ -92,9 +99,14 @@ public class MissionSessionService {
             );
         }
 
+        ResolvedMissionPlan resolvedPlan =
+                missionResolutionService.resolveForSessionStart(missionVersionId, SessionMode.SOLO);
+
         MissionSession session = sessionRepository.save(
                 new MissionSession(missionVersionId, SessionMode.SOLO, null, userId)
         );
+
+        missionResolutionService.saveResolution(session.getId(), resolvedPlan);
 
         UUID startingNodeId = findStartingNodeId(missionVersionId);
         SessionMember member = new SessionMember(session.getId(), userId);
@@ -164,9 +176,14 @@ public class MissionSessionService {
             }
         }
 
+        ResolvedMissionPlan resolvedPlan =
+                missionResolutionService.resolveForSessionStart(missionVersionId, SessionMode.TEAM);
+
         MissionSession session = new MissionSession(missionVersionId, SessionMode.TEAM, teamId, leaderUserId);
         session.setLobbyId(lobbyId);
         session = sessionRepository.save(session);
+
+        missionResolutionService.saveResolution(session.getId(), resolvedPlan);
 
         UUID startingNodeId = findStartingNodeId(missionVersionId);
         for (UUID participantId : participantUserIds) {
@@ -258,6 +275,13 @@ public class MissionSessionService {
                 evidenceDiscoveryRepository.findAllBySessionIdOrderByDiscoveredAtAsc(sessionId);
         List<SessionMember> members = memberRepository.findBySessionId(sessionId);
 
+        Set<UUID> effectiveFinalPuzzleIds = missionResolutionService.hasResolution(sessionId)
+                ? missionResolutionService.getResolvedPuzzlesForSession(session).stream()
+                .filter(SessionResolvedPuzzle::isEffectiveFinalPuzzle)
+                .map(SessionResolvedPuzzle::getPuzzleId)
+                .collect(Collectors.toSet())
+                : Set.of();
+
         Map<UUID, Puzzle> puzzlesById = puzzleRepository
                 .findAllById(solvedProgress.stream().map(SessionPuzzleProgress::getPuzzleId).toList())
                 .stream()
@@ -280,10 +304,12 @@ public class MissionSessionService {
         List<MissionResultResponse.SolvedPuzzle> solvedPuzzles = solvedProgress.stream()
                 .map(progress -> {
                     Puzzle puzzle = puzzlesById.get(progress.getPuzzleId());
+                    boolean isFinal = effectiveFinalPuzzleIds.contains(progress.getPuzzleId())
+                            || (puzzle != null && puzzle.isFinalPuzzle());
                     return new MissionResultResponse.SolvedPuzzle(
                             progress.getPuzzleId(),
                             puzzle != null ? puzzle.getQuestion() : null,
-                            puzzle != null && puzzle.isFinalPuzzle(),
+                            isFinal,
                             progress.getAttemptsUsed(),
                             progress.getSolvedByUserId(),
                             nameOf(progress.getSolvedByUserId(), namesById),

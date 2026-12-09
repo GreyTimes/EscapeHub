@@ -26,6 +26,7 @@ import com.escapehub.escapehub.puzzle.handler.ExternalDataPuzzleConfiguration;
 import com.escapehub.escapehub.puzzle.handler.ExternalDataPuzzleConfiguration.ExternalSource;
 import com.escapehub.escapehub.puzzle.repository.PuzzleRepository;
 import com.escapehub.escapehub.puzzle.repository.SessionPuzzleProgressRepository;
+import com.escapehub.escapehub.mission.resolution.service.MissionResolutionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -82,6 +83,9 @@ class PuzzleServiceTest {
     @Mock
     private SessionEvidenceDiscoveryRepository discoveryRepository;
 
+    @Mock
+    private MissionResolutionService missionResolutionService;
+
     private PuzzleService service;
 
     private final UUID userId = UUID.randomUUID();
@@ -107,7 +111,8 @@ class PuzzleServiceTest {
                 evidenceRepository,
                 discoveryRepository,
                 externalPuzzleEvaluationDelegate,
-                externalPuzzleSearchDelegate
+                externalPuzzleSearchDelegate,
+                missionResolutionService
         );
 
         session = new MissionSession(missionVersionId, SessionMode.SOLO, null, userId);

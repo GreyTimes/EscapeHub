@@ -14,6 +14,7 @@ import com.escapehub.escapehub.mission.map.repository.MissionNodeRepository;
 import com.escapehub.escapehub.mission.progression.entity.NodeProgressStatus;
 import com.escapehub.escapehub.mission.progression.entity.SessionNodeProgress;
 import com.escapehub.escapehub.mission.progression.repository.SessionNodeProgressRepository;
+import com.escapehub.escapehub.mission.resolution.service.MissionResolutionService;
 import com.escapehub.escapehub.puzzle.entity.Puzzle;
 import com.escapehub.escapehub.puzzle.entity.SessionPuzzleProgress;
 import com.escapehub.escapehub.puzzle.repository.PuzzleRepository;
@@ -38,6 +39,7 @@ public class UnlockConditionEvaluator {
     private final SessionPuzzleProgressRepository puzzleProgressRepository;
     private final EvidenceRepository evidenceRepository;
     private final SessionEvidenceDiscoveryRepository evidenceDiscoveryRepository;
+    private final MissionResolutionService missionResolutionService;
 
     public UnlockConditionEvaluator(
             NodeUnlockRuleRepository ruleRepository,
@@ -47,7 +49,8 @@ public class UnlockConditionEvaluator {
             PuzzleRepository puzzleRepository,
             SessionPuzzleProgressRepository puzzleProgressRepository,
             EvidenceRepository evidenceRepository,
-            SessionEvidenceDiscoveryRepository evidenceDiscoveryRepository
+            SessionEvidenceDiscoveryRepository evidenceDiscoveryRepository,
+            MissionResolutionService missionResolutionService
     ) {
         this.ruleRepository = ruleRepository;
         this.conditionRepository = conditionRepository;
@@ -57,6 +60,7 @@ public class UnlockConditionEvaluator {
         this.puzzleProgressRepository = puzzleProgressRepository;
         this.evidenceRepository = evidenceRepository;
         this.evidenceDiscoveryRepository = evidenceDiscoveryRepository;
+        this.missionResolutionService = missionResolutionService;
     }
 
     public boolean isNodeUnlocked(UUID sessionId, UUID missionVersionId, UUID targetNodeId) {
@@ -171,6 +175,7 @@ public class UnlockConditionEvaluator {
 
         Set<String> completedNodeKeys = nodes.stream()
                 .filter(node -> completedNodeIds.contains(node.getId()))
+                .filter(node -> !missionResolutionService.isNodeBlockedForCompletion(sessionId, node.getId()))
                 .map(MissionNode::getNodeKey)
                 .collect(Collectors.toSet());
 
@@ -185,10 +190,18 @@ public class UnlockConditionEvaluator {
                         .map(SessionPuzzleProgress::getPuzzleId)
                         .collect(Collectors.toSet());
 
-                solvedPuzzleKeys = puzzles.stream()
-                        .filter(puzzle -> solvedPuzzleIds.contains(puzzle.getId()))
-                        .map(Puzzle::getPuzzleKey)
-                        .collect(Collectors.toSet());
+                if (missionResolutionService.hasResolution(sessionId)) {
+                    solvedPuzzleKeys = missionResolutionService.getSatisfiedPuzzleKeys(
+                            sessionId,
+                            solvedPuzzleIds,
+                            puzzles
+                    );
+                } else {
+                    solvedPuzzleKeys = puzzles.stream()
+                            .filter(puzzle -> solvedPuzzleIds.contains(puzzle.getId()))
+                            .map(Puzzle::getPuzzleKey)
+                            .collect(Collectors.toSet());
+                }
             }
         }
 

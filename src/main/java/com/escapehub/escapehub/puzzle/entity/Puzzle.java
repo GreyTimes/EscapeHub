@@ -45,6 +45,23 @@ public class Puzzle {
     @Column(name = "final_puzzle", nullable = false)
     private boolean finalPuzzle;
 
+    @Column(
+            name = "optional",
+            nullable = false,
+            columnDefinition = "boolean default false not null"
+    )
+    private boolean optional;
+
+    @Column(name = "solo_alternative_key", length = 100)
+    private String soloAlternativeKey;
+
+    @Column(
+            name = "alternative_only",
+            nullable = false,
+            columnDefinition = "boolean default false not null"
+    )
+    private boolean alternativeOnly;
+
     @Enumerated(EnumType.STRING)
     @Column(
             name = "type",
@@ -178,6 +195,30 @@ public class Puzzle {
 
     public void setFinalPuzzle(boolean finalPuzzle) {
         this.finalPuzzle = finalPuzzle;
+    }
+
+    public boolean isOptional() {
+        return optional;
+    }
+
+    public void setOptional(boolean optional) {
+        this.optional = optional;
+    }
+
+    public String getSoloAlternativeKey() {
+        return soloAlternativeKey;
+    }
+
+    public void setSoloAlternativeKey(String soloAlternativeKey) {
+        this.soloAlternativeKey = soloAlternativeKey;
+    }
+
+    public boolean isAlternativeOnly() {
+        return alternativeOnly;
+    }
+
+    public void setAlternativeOnly(boolean alternativeOnly) {
+        this.alternativeOnly = alternativeOnly;
     }
 
     public PuzzleType getType() {

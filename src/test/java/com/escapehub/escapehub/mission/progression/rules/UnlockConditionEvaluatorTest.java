@@ -19,6 +19,7 @@ import com.escapehub.escapehub.puzzle.entity.Puzzle;
 import com.escapehub.escapehub.puzzle.entity.SessionPuzzleProgress;
 import com.escapehub.escapehub.puzzle.repository.PuzzleRepository;
 import com.escapehub.escapehub.puzzle.repository.SessionPuzzleProgressRepository;
+import com.escapehub.escapehub.mission.resolution.service.MissionResolutionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -52,7 +53,8 @@ class UnlockConditionEvaluatorTest {
     private EvidenceRepository evidenceRepository;
     @Mock
     private SessionEvidenceDiscoveryRepository evidenceDiscoveryRepository;
-
+    @Mock
+    private MissionResolutionService missionResolutionService;
     private UnlockConditionEvaluator evaluator;
 
     private final UUID sessionId = UUID.randomUUID();
@@ -76,7 +78,8 @@ class UnlockConditionEvaluatorTest {
                 puzzleRepository,
                 puzzleProgressRepository,
                 evidenceRepository,
-                evidenceDiscoveryRepository
+                evidenceDiscoveryRepository,
+                missionResolutionService
         );
 
         entryNode = createNode(entryNodeId, "entry");

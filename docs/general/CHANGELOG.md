@@ -30,3 +30,4 @@ The project follows Semantic Versioning.
 ### Added
 - Team Lobby creation, join, mission start (2–6 participants) and active session abandonment.
 - Investigation Map display and player movement between connected rooms.
+- Mission mode resolution during session initialization: explicit `soloAlternative` and `optional` support in mission JSON (`alternativePuzzles`), Solo/Team configuration resolution (`MissionResolutionService`), progression feasibility validation, per-session resolved state persistence, and backend access blocking for unavailable puzzles (#80).

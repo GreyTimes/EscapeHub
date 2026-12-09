@@ -22,6 +22,7 @@ import com.escapehub.escapehub.puzzle.repository.SessionPuzzleProgressRepository
 import com.escapehub.escapehub.user.entity.User;
 import com.escapehub.escapehub.user.entity.UserRole;
 import com.escapehub.escapehub.user.repository.UserRepository;
+import com.escapehub.escapehub.mission.resolution.service.MissionResolutionService;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,6 +66,9 @@ class MissionSessionServiceTest {
     private EvidenceRepository evidenceRepository;
 
     @Mock
+    private MissionResolutionService missionResolutionService;
+
+    @Mock
     private UserRepository userRepository;
 
     private MissionSessionService service;
@@ -83,7 +87,8 @@ class MissionSessionServiceTest {
                 puzzleRepository,
                 evidenceDiscoveryRepository,
                 evidenceRepository,
-                userRepository
+                userRepository,
+                missionResolutionService
         );
     }
 

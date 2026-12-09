@@ -13,4 +13,15 @@ ALTER TABLE IF EXISTS public.mission_sessions
 -- Their parent puzzle does not need a correct_answer.
 
 ALTER TABLE IF EXISTS public.puzzles
-    ALTER COLUMN correct_answer DROP NOT NULL;
+ALTER COLUMN correct_answer DROP NOT NULL;
+
+-- Mission mode resolution metadata on puzzles.
+
+ALTER TABLE IF EXISTS public.puzzles
+    ADD COLUMN IF NOT EXISTS optional BOOLEAN NOT NULL DEFAULT FALSE;
+
+ALTER TABLE IF EXISTS public.puzzles
+    ADD COLUMN IF NOT EXISTS solo_alternative_key VARCHAR(100);
+
+ALTER TABLE IF EXISTS public.puzzles
+    ADD COLUMN IF NOT EXISTS alternative_only BOOLEAN NOT NULL DEFAULT FALSE;

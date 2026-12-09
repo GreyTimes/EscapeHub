@@ -16,8 +16,33 @@ public record MissionDefinitionDocument(
         List<PuzzleData> puzzles,
         List<EvidenceData> evidence,
         List<InventoryItemData> inventoryItems,
-        List<UnlockRuleData> unlockRules
+        List<UnlockRuleData> unlockRules,
+        List<PuzzleData> alternativePuzzles
 ) {
+    // Backward-compatible constructor without alternativePuzzles.
+    public MissionDefinitionDocument(
+            Integer schemaVersion,
+            MissionData mission,
+            List<NodeData> nodes,
+            List<ConnectionData> connections,
+            List<PuzzleData> puzzles,
+            List<EvidenceData> evidence,
+            List<InventoryItemData> inventoryItems,
+            List<UnlockRuleData> unlockRules
+    ) {
+        this(
+                schemaVersion,
+                mission,
+                nodes,
+                connections,
+                puzzles,
+                evidence,
+                inventoryItems,
+                unlockRules,
+                null
+        );
+    }
+
     public record MissionData(
             String key,
             String title,
@@ -50,7 +75,9 @@ public record MissionDefinitionDocument(
             List<String> requiredEvidence,
             PuzzleType type,
             ExternalDataPuzzleConfiguration externalConfig,
-            CollaborativePuzzleConfiguration collaborativeConfig
+            CollaborativePuzzleConfiguration collaborativeConfig,
+            Boolean optional,
+            String soloAlternative
     ) {
         public PuzzleData {
             if (type == null) {
@@ -75,6 +102,8 @@ public record MissionDefinitionDocument(
                     null,
                     PuzzleType.QUESTION,
                     null,
+                    null,
+                    false,
                     null
             );
         }
@@ -97,6 +126,8 @@ public record MissionDefinitionDocument(
                     requiredEvidence,
                     PuzzleType.QUESTION,
                     null,
+                    null,
+                    false,
                     null
             );
         }
@@ -121,6 +152,35 @@ public record MissionDefinitionDocument(
                     requiredEvidence,
                     type,
                     externalConfig,
+                    null,
+                    false,
+                    null
+            );
+        }
+
+        // Backward-compatible constructor for existing collaborative puzzles.
+        public PuzzleData(
+                String key,
+                String node,
+                String question,
+                String correctAnswer,
+                Boolean finalPuzzle,
+                List<String> requiredEvidence,
+                PuzzleType type,
+                ExternalDataPuzzleConfiguration externalConfig,
+                CollaborativePuzzleConfiguration collaborativeConfig
+        ) {
+            this(
+                    key,
+                    node,
+                    question,
+                    correctAnswer,
+                    finalPuzzle,
+                    requiredEvidence,
+                    type,
+                    externalConfig,
+                    collaborativeConfig,
+                    false,
                     null
             );
         }

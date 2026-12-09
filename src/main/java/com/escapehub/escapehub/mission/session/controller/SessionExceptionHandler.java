@@ -40,6 +40,8 @@ public class SessionExceptionHandler {
             case NODE_LOCKED -> HttpStatus.FORBIDDEN;
             case MISSING_REQUIRED_EVIDENCE -> HttpStatus.CONFLICT;
             case SESSION_NOT_COMPLETED -> HttpStatus.CONFLICT;
+            case PUZZLE_NOT_AVAILABLE_IN_SESSION -> HttpStatus.FORBIDDEN;
+            case SOLO_MODE_NOT_SUPPORTED -> HttpStatus.CONFLICT;
         };
 
         return error(status, exception.getMessage());

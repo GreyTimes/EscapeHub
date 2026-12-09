@@ -134,9 +134,29 @@ public class MissionDefinitionValidator {
             }
         }
 
-        Set<String> puzzleKeys = validatePuzzleKeys(
+        Set<String> allPuzzleKeys = new HashSet<>();
+
+        Set<String> puzzleKeys = validatePuzzles(
                 safe(document.puzzles()),
+                "puzzles",
+                false,
                 nodeKeys,
+                allPuzzleKeys,
+                errors
+        );
+
+        Set<String> alternativePuzzleKeys = validatePuzzles(
+                safe(document.alternativePuzzles()),
+                "alternativePuzzles",
+                true,
+                nodeKeys,
+                allPuzzleKeys,
+                errors
+        );
+
+        validateSoloAlternativeReferences(
+                safe(document.puzzles()),
+                alternativePuzzleKeys,
                 errors
         );
 
@@ -154,6 +174,14 @@ public class MissionDefinitionValidator {
 
         validatePuzzleRequiredEvidence(
                 safe(document.puzzles()),
+                "puzzles",
+                evidenceKeys,
+                errors
+        );
+
+        validatePuzzleRequiredEvidence(
+                safe(document.alternativePuzzles()),
+                "alternativePuzzles",
                 evidenceKeys,
                 errors
         );
@@ -174,16 +202,19 @@ public class MissionDefinitionValidator {
         }
     }
 
-    private Set<String> validatePuzzleKeys(
+    private Set<String> validatePuzzles(
             List<PuzzleData> puzzles,
+            String fieldName,
+            boolean alternativeOnly,
             Set<String> nodeKeys,
+            Set<String> allPuzzleKeys,
             List<String> errors
     ) {
-        Set<String> keys = new HashSet<>();
+        Set<String> sectionKeys = new HashSet<>();
 
         for (int i = 0; i < puzzles.size(); i++) {
             PuzzleData puzzle = puzzles.get(i);
-            String path = "puzzles[" + i + "]";
+            String path = fieldName + "[" + i + "]";
 
             if (puzzle == null) {
                 errors.add(path + " must not be null.");
@@ -206,6 +237,36 @@ public class MissionDefinitionValidator {
             if (type == null) {
                 errors.add(path + ".type is required.");
                 continue;
+            }
+
+            if (alternativeOnly && type == PuzzleType.COLLABORATIVE) {
+                errors.add(
+                        path + ".type must not be COLLABORATIVE for an alternative puzzle."
+                );
+            }
+
+            if (alternativeOnly && puzzle.soloAlternative() != null) {
+                errors.add(
+                        path + ".soloAlternative must not be provided on an alternative puzzle."
+                );
+            }
+
+            if (!alternativeOnly && puzzle.soloAlternative() != null) {
+                if (puzzle.soloAlternative().isBlank()) {
+                    errors.add(
+                            path + ".soloAlternative must not be blank when provided."
+                    );
+                } else if (puzzle.soloAlternative().trim().length() > 100) {
+                    errors.add(
+                            path + ".soloAlternative must be at most 100 characters."
+                    );
+                }
+
+                if (type != PuzzleType.COLLABORATIVE) {
+                    errors.add(
+                            path + ".soloAlternative is only supported for COLLABORATIVE puzzles."
+                    );
+                }
             }
 
             switch (type) {
@@ -261,19 +322,60 @@ public class MissionDefinitionValidator {
                         );
                     }
 
-                    validateCollaborativeConfiguration(
-                            puzzle.collaborativeConfig(),
-                            path + ".collaborativeConfig",
-                            errors
-                    );
+                    if (!alternativeOnly) {
+                        validateCollaborativeConfiguration(
+                                puzzle.collaborativeConfig(),
+                                path + ".collaborativeConfig",
+                                errors
+                        );
+                    }
                 }
             }
 
-
-            addUniqueKey(puzzle.key(), "puzzle", keys, errors);
+            if (puzzle.key() != null && !puzzle.key().isBlank()) {
+                if (!allPuzzleKeys.add(puzzle.key())) {
+                    errors.add("Duplicate puzzle key: " + puzzle.key() + ".");
+                } else {
+                    sectionKeys.add(puzzle.key());
+                }
+            }
         }
 
-        return keys;
+        return sectionKeys;
+    }
+
+    private void validateSoloAlternativeReferences(
+            List<PuzzleData> puzzles,
+            Set<String> alternativePuzzleKeys,
+            List<String> errors
+    ) {
+        Set<String> usedAlternatives = new HashSet<>();
+
+        for (int i = 0; i < puzzles.size(); i++) {
+            PuzzleData puzzle = puzzles.get(i);
+
+            if (puzzle == null
+                    || puzzle.type() != PuzzleType.COLLABORATIVE
+                    || puzzle.soloAlternative() == null
+                    || puzzle.soloAlternative().isBlank()) {
+                continue;
+            }
+
+            String reference = puzzle.soloAlternative().trim();
+            String path = "puzzles[" + i + "].soloAlternative";
+
+            if (!alternativePuzzleKeys.contains(reference)) {
+                errors.add(
+                        path + " references an unknown alternative puzzle: "
+                                + reference + "."
+                );
+            } else if (!usedAlternatives.add(reference)) {
+                errors.add(
+                        path + " duplicates soloAlternative reference: "
+                                + reference + "."
+                );
+            }
+        }
     }
 
     private void validateExternalConfiguration(
@@ -327,6 +429,7 @@ public class MissionDefinitionValidator {
 
     private void validatePuzzleRequiredEvidence(
             List<PuzzleData> puzzles,
+            String fieldName,
             Set<String> evidenceKeys,
             List<String> errors
     ) {
@@ -340,7 +443,7 @@ public class MissionDefinitionValidator {
             List<String> required = safe(puzzle.requiredEvidence());
 
             for (int j = 0; j < required.size(); j++) {
-                String path = "puzzles[" + i + "].requiredEvidence[" + j + "]";
+                String path = fieldName + "[" + i + "].requiredEvidence[" + j + "]";
                 String reference = required.get(j);
 
                 requireText(reference, path, errors);
@@ -357,7 +460,6 @@ public class MissionDefinitionValidator {
             }
         }
     }
-
 
     private void validateCollaborativeConfiguration(
             CollaborativePuzzleConfiguration config,
@@ -444,7 +546,6 @@ public class MissionDefinitionValidator {
             }
         }
     }
-
 
     private Set<String> validateEvidenceKeys(
             List<EvidenceData> evidence,

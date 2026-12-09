@@ -26,6 +26,7 @@ import com.escapehub.escapehub.puzzle.dto.CollaborativeContributionResponse;
 import com.escapehub.escapehub.puzzle.dto.CollaborativeContributionAnswerResponse;
 import com.escapehub.escapehub.puzzle.entity.SessionPuzzleProgress;
 import com.escapehub.escapehub.puzzle.repository.SessionPuzzleProgressRepository;
+import com.escapehub.escapehub.mission.resolution.service.MissionResolutionService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -53,6 +54,7 @@ public class CollaborativePuzzleService {
     private final SessionEvidenceDiscoveryRepository discoveryRepository;
     private final RoomProgressService roomProgressService;
     private final MissionSessionService missionSessionService;
+    private final MissionResolutionService missionResolutionService;
 
     public CollaborativePuzzleService(
             MissionSessionRepository sessionRepository,
@@ -65,7 +67,8 @@ public class CollaborativePuzzleService {
             EvidenceRepository evidenceRepository,
             SessionEvidenceDiscoveryRepository discoveryRepository,
             RoomProgressService roomProgressService,
-            MissionSessionService missionSessionService
+            MissionSessionService missionSessionService,
+            MissionResolutionService missionResolutionService
     ) {
         this.sessionRepository = sessionRepository;
         this.memberRepository = memberRepository;
@@ -78,6 +81,7 @@ public class CollaborativePuzzleService {
         this.discoveryRepository = discoveryRepository;
         this.roomProgressService = roomProgressService;
         this.missionSessionService = missionSessionService;
+        this.missionResolutionService = missionResolutionService;
     }
 
     /**
@@ -142,6 +146,14 @@ public class CollaborativePuzzleService {
             throw new SessionException(
                     SessionException.Reason.PUZZLE_NOT_FOUND,
                     "Collaborative puzzle not found."
+            );
+        }
+
+        if (missionResolutionService.hasResolution(sessionId)
+                && missionResolutionService.findResolvedPuzzle(session, puzzleId).isEmpty()) {
+            throw new SessionException(
+                    SessionException.Reason.PUZZLE_NOT_AVAILABLE_IN_SESSION,
+                    "This puzzle is not available in the current session."
             );
         }
 
