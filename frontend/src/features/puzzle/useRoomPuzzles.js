@@ -7,11 +7,32 @@ import {
 } from './puzzleApi';
 
 import { notifyMissionCompleted } from '../../services/sessionApi';
+import {
+    isConnected,
+    isConnectionProblem,
+    reportConnectionFailure
+} from '../../services/connectionMonitor';
+import {
+    NOT_RECEIVED_MESSAGE,
+    OFFLINE_SUBMISSION_MESSAGE,
+    RECEIVED_BUT_WRONG_MESSAGE,
+    SAVED_BEFORE_DISCONNECT_MESSAGE,
+    UNCONFIRMED_SUBMISSION_MESSAGE
+} from './submissionMessages';
 
 function createSubmissionError(requestError) {
     const status = Number.isInteger(requestError?.status)
         ? requestError.status
         : null;
+
+    if (isConnectionProblem(requestError)) {
+        return {
+            message: UNCONFIRMED_SUBMISSION_MESSAGE,
+            status,
+            retryable: false,
+            unconfirmed: true
+        };
+    }
 
     return {
         message: requestError?.message ?? 'Failed to submit your answer.',
@@ -45,6 +66,7 @@ function useRoomPuzzles({
     // Prevent responses from an old room or session
     // from modifying the state of the currently active room.
     const requestVersionRef = useRef(0);
+    const unconfirmedRef = useRef({});
 
     const loadPuzzles = useCallback(async () => {
         const requestVersion = ++requestVersionRef.current;
@@ -88,6 +110,76 @@ function useRoomPuzzles({
         }
     }, [sessionId, roomId, contextKey]);
 
+    const reconcileUnconfirmed = useCallback((latestPuzzles) => {
+        const pending = unconfirmedRef.current;
+        const pendingIds = Object.keys(pending);
+
+        if (pendingIds.length === 0) {
+            return;
+        }
+
+        unconfirmedRef.current = {};
+
+        const resolvedResults = {};
+        const resolvedErrors = {};
+        const clearedAnswers = [];
+
+        for (const puzzleId of pendingIds) {
+            const latest = latestPuzzles.find((puzzle) => puzzle.id === puzzleId);
+
+            if (!latest) {
+                continue;
+            }
+
+            if (latest.solved) {
+                clearedAnswers.push(puzzleId);
+                resolvedResults[puzzleId] = {
+                    correct: true,
+                    solved: true,
+                    attemptsUsed: latest.attemptsUsed,
+                    message: SAVED_BEFORE_DISCONNECT_MESSAGE
+                };
+            } else if ((latest.attemptsUsed ?? 0) > pending[puzzleId]) {
+                resolvedResults[puzzleId] = {
+                    correct: false,
+                    solved: false,
+                    attemptsUsed: latest.attemptsUsed,
+                    message: RECEIVED_BUT_WRONG_MESSAGE
+                };
+            } else {
+                resolvedErrors[puzzleId] = {
+                    message: NOT_RECEIVED_MESSAGE,
+                    status: null,
+                    retryable: false
+                };
+            }
+        }
+
+        setSubmissionErrors((previous) => {
+            const updated = { ...previous };
+
+            for (const puzzleId of pendingIds) {
+                delete updated[puzzleId];
+            }
+
+            return { ...updated, ...resolvedErrors };
+        });
+
+        setResults((previous) => ({ ...previous, ...resolvedResults }));
+
+        if (clearedAnswers.length > 0) {
+            setAnswers((previous) => {
+                const updated = { ...previous };
+
+                for (const puzzleId of clearedAnswers) {
+                    updated[puzzleId] = '';
+                }
+
+                return updated;
+            });
+        }
+    }, []);
+
     const syncPuzzles = useCallback(async () => {
         if (!sessionId || !roomId) {
             return;
@@ -102,11 +194,17 @@ function useRoomPuzzles({
                 return;
             }
 
-            setPuzzles(Array.isArray(data) ? data : []);
+            const latestPuzzles = Array.isArray(data) ? data : [];
+
+            setPuzzles(latestPuzzles);
+            setLoadedContextKey(contextKey);
+            setErrorContextKey(null);
+            setLoadError(null);
+            reconcileUnconfirmed(latestPuzzles);
         } catch {
             // Transient sync errors are ignored; polling will retry automatically.
         }
-    }, [sessionId, roomId]);
+    }, [sessionId, roomId, contextKey, reconcileUnconfirmed]);
 
     // Load puzzles whenever the session or room changes.
     useEffect(() => {
@@ -115,6 +213,7 @@ function useRoomPuzzles({
         setResults({});
         setSubmissionErrors({});
         setSubmittingId(null);
+        unconfirmedRef.current = {};
 
         // Previous room data must not be considered current.
         setLoadedContextKey(null);
@@ -149,7 +248,26 @@ function useRoomPuzzles({
             return;
         }
 
+        if (!isConnected()) {
+            setSubmissionErrors((previous) => ({
+                ...previous,
+                [puzzleId]: {
+                    message: OFFLINE_SUBMISSION_MESSAGE,
+                    status: null,
+                    retryable: false
+                }
+            }));
+
+            return;
+        }
+
+        if (unconfirmedRef.current[puzzleId] !== undefined) {
+            return;
+        }
+
         const requestVersion = requestVersionRef.current;
+        const attemptsBefore =
+            puzzles.find((puzzle) => puzzle.id === puzzleId)?.attemptsUsed ?? 0;
 
         setSubmissionErrors((previous) => {
             const updated = { ...previous };
@@ -202,9 +320,19 @@ function useRoomPuzzles({
             }
         } catch (requestError) {
             if (requestVersion === requestVersionRef.current) {
+                const submissionError = createSubmissionError(requestError);
+
+                if (submissionError.unconfirmed) {
+                    unconfirmedRef.current = {
+                        ...unconfirmedRef.current,
+                        [puzzleId]: attemptsBefore
+                    };
+                    reportConnectionFailure();
+                }
+
                 setSubmissionErrors((previous) => ({
                     ...previous,
-                    [puzzleId]: createSubmissionError(requestError)
+                    [puzzleId]: submissionError
                 }));
             }
         } finally {

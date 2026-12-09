@@ -5,7 +5,20 @@ import {
     submitCollaborativeContribution
 } from './puzzleApi';
 import { notifyMissionCompleted } from '../../services/sessionApi';
+import {
+    isConnected,
+    isConnectionProblem,
+    reportConnectionFailure
+} from '../../services/connectionMonitor';
+import useConnectionStatus from '../../hooks/useConnectionStatus';
 import GameState from '../../components/GameState';
+import {
+    NOT_RECEIVED_MESSAGE,
+    OFFLINE_SUBMISSION_MESSAGE,
+    RECEIVED_BUT_WRONG_MESSAGE,
+    SAVED_BEFORE_DISCONNECT_MESSAGE,
+    UNCONFIRMED_SUBMISSION_MESSAGE
+} from './submissionMessages';
 
 import '../../styles/CollaborativePuzzle.css';
 
@@ -100,6 +113,37 @@ function CollaborativePuzzle({
 
     const requestVersionRef = useRef(0);
     const submittingRef = useRef(false);
+    const unconfirmedRef = useRef(null);
+
+    const { isConnected: online } = useConnectionStatus();
+
+    const reconcileUnconfirmed = useCallback((data) => {
+        const pending = unconfirmedRef.current;
+
+        if (!pending || !data) {
+            return;
+        }
+
+        unconfirmedRef.current = null;
+
+        if (data.solved) {
+            setAnswer('');
+            setSubmissionError(null);
+            setFeedback({
+                correct: true,
+                message: SAVED_BEFORE_DISCONNECT_MESSAGE
+            });
+        } else if ((data.attemptsUsed ?? 0) > pending.attemptsBefore) {
+            setSubmissionError(null);
+            setFeedback({
+                correct: false,
+                message: RECEIVED_BUT_WRONG_MESSAGE
+            });
+        } else {
+            setFeedback(null);
+            setSubmissionError(NOT_RECEIVED_MESSAGE);
+        }
+    }, []);
 
     const loadContribution = useCallback(async ({ silent = false } = {}) => {
         const requestVersion = ++requestVersionRef.current;
@@ -134,6 +178,7 @@ function CollaborativePuzzle({
             setLoadError(null);
             setWaitingMessage(null);
             setUnassignedMessage(null);
+            reconcileUnconfirmed(data);
         } catch (requestError) {
             if (requestVersion !== requestVersionRef.current) {
                 return;
@@ -166,7 +211,7 @@ function CollaborativePuzzle({
                 setLoading(false);
             }
         }
-    }, [sessionId, puzzleId]);
+    }, [sessionId, puzzleId, reconcileUnconfirmed]);
 
     // Initial load and reconnect recovery whenever session or puzzle changes.
     useEffect(() => {
@@ -178,6 +223,7 @@ function CollaborativePuzzle({
         setWaitingMessage(null);
         setUnassignedMessage(null);
         setLoadError(null);
+        unconfirmedRef.current = null;
 
         loadContribution({ silent: false });
 
@@ -208,7 +254,18 @@ function CollaborativePuzzle({
             return;
         }
 
+        if (!isConnected()) {
+            setFeedback(null);
+            setSubmissionError(OFFLINE_SUBMISSION_MESSAGE);
+            return;
+        }
+
+        if (unconfirmedRef.current) {
+            return;
+        }
+
         const requestVersion = requestVersionRef.current;
+        const attemptsBefore = contributionData?.attemptsUsed ?? 0;
 
         submittingRef.current = true;
         setSubmitting(true);
@@ -263,10 +320,16 @@ function CollaborativePuzzle({
             }
         } catch (requestError) {
             if (requestVersion === requestVersionRef.current) {
-                setSubmissionError(
-                    requestError.message ||
-                    'Failed to submit your contribution. Please try again.'
-                );
+                if (isConnectionProblem(requestError)) {
+                    unconfirmedRef.current = { attemptsBefore };
+                    setSubmissionError(UNCONFIRMED_SUBMISSION_MESSAGE);
+                    reportConnectionFailure();
+                } else {
+                    setSubmissionError(
+                        requestError.message ||
+                        'Failed to submit your contribution. Please try again.'
+                    );
+                }
             }
         } finally {
             submittingRef.current = false;
@@ -529,11 +592,13 @@ function CollaborativePuzzle({
                                     <button
                                         type="submit"
                                         className="button button--primary"
-                                        disabled={submitting || !answer.trim()}
+                                        disabled={submitting || !answer.trim() || !online}
                                     >
                                         {submitting
                                             ? 'Checking...'
-                                            : 'Submit Contribution'}
+                                            : online
+                                                ? 'Submit Contribution'
+                                                : 'Waiting for connection'}
                                     </button>
                                 </form>
                             )}
