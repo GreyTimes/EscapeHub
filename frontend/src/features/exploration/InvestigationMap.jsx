@@ -16,6 +16,8 @@ import MapPlayerMarker from './MapPlayerMarker';
 import RoomDetails from './RoomDetails';
 import ExternalDataPuzzle from '../puzzle/ExternalDataPuzzle';
 import GameState from '../../components/GameState';
+import RoomObjectMarkers from './RoomObjectMarkers';
+import useRoomObjectives from './useRoomObjectives';
 
 const MAP_WIDTH = 640;
 const MAP_HEIGHT = 400;
@@ -76,6 +78,7 @@ function InvestigationMap({
                               inventoryFull,
                               onInventoryChanged,
                               onProgressChanged,
+                              onPlayersChanged,
                               syncVersion = 0
                           }) {
     const [mapData, setMapData] = useState(null);
@@ -91,6 +94,12 @@ function InvestigationMap({
 
     const [unavailableMessage, setUnavailableMessage] = useState(null);
     const [unavailableSessionId, setUnavailableSessionId] = useState(null);
+
+    const [objectivesVersion, setObjectivesVersion] = useState(0);
+    const [pendingFocus, setPendingFocus] = useState(null);
+
+    const highlightTimerRef = useRef(null);
+    const onPlayersChangedRef = useRef(onPlayersChanged);
 
     // Protect map requests from responses belonging to older sessions
     // or previous refresh operations.
@@ -222,9 +231,15 @@ function InvestigationMap({
     }, [loadMap]);
 
     const handleProgressChanged = useCallback(async () => {
+        setObjectivesVersion((previous) => previous + 1);
         await loadMap();
         onProgressChanged?.();
     }, [loadMap, onProgressChanged]);
+
+    const handleInventoryChanged = useCallback(() => {
+        setObjectivesVersion((previous) => previous + 1);
+        onInventoryChanged?.();
+    }, [onInventoryChanged]);
 
     const puzzleState = useRoomPuzzles({
         sessionId,
@@ -239,6 +254,70 @@ function InvestigationMap({
     useEffect(() => {
         syncPuzzlesRef.current = puzzleState.syncPuzzles;
     }, [puzzleState.syncPuzzles]);
+
+    const currentRoomId = currentMapData?.currentNodeId ?? null;
+
+    const roomObjectives = useRoomObjectives({
+        sessionId,
+        roomId: currentRoomId,
+        puzzles: puzzleState.puzzles,
+        puzzlesReady: Boolean(puzzleState.hasCurrentContextData),
+        refreshKey: `${syncVersion}-${objectivesVersion}`
+    });
+
+    const mapPlayers = currentMapData?.players;
+
+    useEffect(() => {
+        onPlayersChangedRef.current = onPlayersChanged;
+    }, [onPlayersChanged]);
+
+    useEffect(() => {
+        if (Array.isArray(mapPlayers)) {
+            onPlayersChangedRef.current?.(mapPlayers);
+        }
+    }, [mapPlayers]);
+
+    const focusRoomSection = useCallback((section) => {
+        const element = document.getElementById(`room-section-${section}`);
+
+        if (!element) {
+            return;
+        }
+
+        element.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+
+        element.classList.remove('room-section--highlight');
+        void element.offsetWidth;
+        element.classList.add('room-section--highlight');
+
+        window.clearTimeout(highlightTimerRef.current);
+        highlightTimerRef.current = window.setTimeout(() => {
+            element.classList.remove('room-section--highlight');
+        }, 1600);
+    }, []);
+
+    useEffect(() => {
+        return () => window.clearTimeout(highlightTimerRef.current);
+    }, []);
+
+    useEffect(() => {
+        if (!pendingFocus || selectedNodeId !== currentRoomId) {
+            return;
+        }
+
+        focusRoomSection(pendingFocus);
+        setPendingFocus(null);
+    }, [pendingFocus, selectedNodeId, currentRoomId, focusRoomSection]);
+
+    function handleOpenRoomSection(section) {
+        if (section !== 'external' && selectedNodeId !== currentRoomId) {
+            setSelectedNodeId(currentRoomId);
+            setPendingFocus(section);
+            return;
+        }
+
+        focusRoomSection(section);
+    }
 
     // Synchronize map and puzzle data when remote session state changes.
     useEffect(() => {
@@ -423,6 +502,16 @@ function InvestigationMap({
 
     const players = currentMapData.players ?? [];
 
+    const hasExternalPuzzles =
+        Boolean(puzzleState.hasCurrentContextData) &&
+        (puzzleState.puzzles ?? []).some(
+            (puzzle) => puzzle.type === 'EXTERNAL_DATA'
+        );
+
+    const currentPosition = currentNode
+        ? positions.get(currentNode.id)
+        : null;
+
     const playersByNode = new Map();
 
     for (const player of players) {
@@ -438,14 +527,19 @@ function InvestigationMap({
     }
 
     return (
-        <section className="investigation-map">
-
-            {/* Left: External Data Puzzles */}
-
-            <ExternalDataPuzzle
-                sessionId={sessionId}
-                puzzleState={puzzleState}
-            />
+        <section
+            className={
+                hasExternalPuzzles
+                    ? 'investigation-map'
+                    : 'investigation-map investigation-map--no-external'
+            }
+        >
+            {hasExternalPuzzles && (
+                <ExternalDataPuzzle
+                    sessionId={sessionId}
+                    puzzleState={puzzleState}
+                />
+            )}
 
             {/* Center: Investigation Map */}
 
@@ -552,8 +646,25 @@ function InvestigationMap({
                                 }
                                 disabled={moving}
                                 onSelect={handleSelectNode}
+                                objectiveSummary={
+                                    node.id === currentMapData.currentNodeId &&
+                                    roomObjectives.ready
+                                        ? roomObjectives.summary
+                                        : null
+                                }
                             />
                         ))}
+
+                        {currentNode && currentPosition && roomObjectives.ready && (
+                            <RoomObjectMarkers
+                                roomTitle={currentNode.title}
+                                openBySection={roomObjectives.openBySection}
+                                complete={roomObjectives.summary.complete}
+                                left={`${(currentPosition.x / MAP_WIDTH) * 100}%`}
+                                top={`${((currentPosition.y - 30) / MAP_HEIGHT) * 100}%`}
+                                onOpen={handleOpenRoomSection}
+                            />
+                        )}
 
                         {nodes.map((node) => {
                             const playersHere =
@@ -632,6 +743,7 @@ function InvestigationMap({
                     />
                 ) : (
                     <RoomDetails
+                        key={selectedNode?.id ?? 'no-room'}
                         sessionId={sessionId}
                         room={selectedNode}
                         puzzleState={puzzleState}
@@ -655,7 +767,9 @@ function InvestigationMap({
                                 : []
                         }
                         inventoryFull={inventoryFull}
-                        onInventoryChanged={onInventoryChanged}
+                        onInventoryChanged={handleInventoryChanged}
+                        roomObjectives={roomObjectives}
+                        onFocusSection={handleOpenRoomSection}
                     />
                 )}
             </div>

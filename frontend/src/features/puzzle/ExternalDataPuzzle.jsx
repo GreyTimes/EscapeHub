@@ -234,7 +234,7 @@ function ExternalDataPuzzle({ sessionId, puzzleState }) {
     }
 
     return (
-        <section className="external-data-panel">
+        <section className="external-data-panel" id="room-section-external">
             <header className="external-data-panel__header">
                 <div>
                     <span className="panel-heading__eyebrow">

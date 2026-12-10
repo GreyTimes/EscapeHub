@@ -15,8 +15,10 @@ The project follows Semantic Versioning.
 - Non-linear mission acceptance tests: two exploration orders, order-independent unlocks, shared team progress, stored progress, locked-room protection and failed external data, with mocked Wikidata / Open Library clients (`./gradlew acceptanceTest`) (#55).
 
 ### Changed
+- UI/UX visualisation week: room objectives with progress, clickable room objects on the investigation map, styled play mode, resume, team, lobby and results screens, stacked layout on mobile, and the External Data column only when the room has an external puzzle (#72).
 
 ### Fixed
+- Player and lobby member names are shown instead of user ids, and the game header shows the mission title after resuming a mission (#72).
 
 ## [0.1.0] - YYYY-MM-DD
 

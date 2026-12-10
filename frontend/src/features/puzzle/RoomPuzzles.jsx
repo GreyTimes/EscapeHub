@@ -167,12 +167,11 @@ function RoomPuzzles({
                         return (
                             <div
                                 key={puzzle.id}
-                                style={{
-                                    border: '1px solid #d1d5db',
-                                    borderRadius: '8px',
-                                    padding: '12px',
-                                    marginBottom: '12px'
-                                }}
+                                className={
+                                    isSolved
+                                        ? 'room-puzzle-card room-puzzle-card--solved'
+                                        : 'room-puzzle-card'
+                                }
                             >
                                 <h5>
                                     {puzzle.finalPuzzle
@@ -183,7 +182,7 @@ function RoomPuzzles({
                                 <p>{puzzle.question}</p>
 
                                 {isSolved ? (
-                                    <p style={{ color: 'green' }}>
+                                    <p className="room-puzzle-card__solved">
                                         Puzzle solved.
                                     </p>
                                 ) : (
@@ -210,7 +209,7 @@ function RoomPuzzles({
                                                 isSubmitting ||
                                                 !answers[puzzle.id]?.trim()
                                             }
-                                            style={{ marginLeft: '8px' }}
+                                            className="button button--primary room-puzzle-card__submit"
                                         >
                                             {isSubmitting
                                                 ? 'Checking...'
@@ -236,11 +235,11 @@ function RoomPuzzles({
                                 {result && (
                                     <p
                                         role="status"
-                                        style={{
-                                            color: result.correct
-                                                ? 'green'
-                                                : 'crimson'
-                                        }}
+                                        className={
+                                            result.correct
+                                                ? 'room-puzzle-card__result room-puzzle-card__result--correct'
+                                                : 'room-puzzle-card__result room-puzzle-card__result--wrong'
+                                        }
                                     >
                                         {result.message}
                                     </p>

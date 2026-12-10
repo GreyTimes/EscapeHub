@@ -4,7 +4,7 @@ import EvidenceEntry from './EvidenceEntry';
 import { fetchEvidenceJournal } from './evidenceApi';
 import GameState from '../../components/GameState';
 
-export default function EvidenceJournal({ sessionId, refreshTrigger = 0 }) {
+export default function EvidenceJournal({ sessionId, refreshTrigger = 0, playerNames = {} }) {
     const [entries, setEntries] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -123,6 +123,7 @@ export default function EvidenceJournal({ sessionId, refreshTrigger = 0 }) {
                                         `${entry.evidenceId}-${entry.discoveredAt}`
                                     }
                                     entry={entry}
+                                    discoveredByName={playerNames[entry.discoveredByUserId]}
                                 />
                             ))}
                         </div>

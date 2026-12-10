@@ -4,6 +4,7 @@ import ReactDOM from 'react-dom/client';
 import './styles/global.css';
 
 import App from './App.jsx';
+import './styles/uiux.css';
 import { AuthProvider } from './auth/AuthProvider.jsx';
 
 ReactDOM.createRoot(
