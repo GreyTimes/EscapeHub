@@ -26,7 +26,9 @@ export function getSessionState(sessionId, sinceVersion = null) {
             ? `?sinceVersion=${encodeURIComponent(sinceVersion)}`
             : '';
 
-    return apiRequest(`/sessions/${sessionId}/state${query}`);
+    return apiRequest(`/sessions/${sessionId}/state${query}`, {
+        silentError: true
+    });
 }
 
 // GET /api/v1/sessions/active

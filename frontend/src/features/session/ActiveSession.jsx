@@ -7,6 +7,7 @@ import {
 } from '../../services/sessionApi';
 
 import useSessionSync from '../../hooks/useSessionSync';
+import ConnectionStatusBanner from '../../components/ConnectionStatusBanner';
 
 import InvestigationMap from '../exploration/InvestigationMap';
 import EvidenceJournal from '../evidence/EvidenceJournal';
@@ -159,10 +160,16 @@ function ActiveSession({
         [currentSession.status, refreshSessionStatus]
     );
 
-    const { syncVersion, triggerSync } = useSessionSync({
+    const handleReconnect = useCallback(() => {
+        refreshSessionStatus();
+        loadInventory();
+    }, [refreshSessionStatus, sessionId]);
+
+    const { syncVersion, triggerSync, retryNow } = useSessionSync({
         sessionId,
         enabled: isActive,
-        onStateChange: handleRemoteStateChange
+        onStateChange: handleRemoteStateChange,
+        onReconnect: handleReconnect
     });
 
     useEffect(() => {
@@ -225,6 +232,8 @@ function ActiveSession({
 
     return (
         <section className="active-session">
+            {isActive && <ConnectionStatusBanner onRetry={retryNow} />}
+
             {/* 1. Scenario information */}
 
             <header className="active-session__header">

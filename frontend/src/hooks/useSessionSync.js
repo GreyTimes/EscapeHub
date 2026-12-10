@@ -1,7 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSessionState } from '../services/sessionApi';
+import {
+    getConnectionState,
+    getRetryDelay,
+    isConnectionProblem,
+    reportBrowserOffline,
+    reportConnectionFailure,
+    reportConnectionSuccess,
+    reportNextRetry,
+    resetConnectionState
+} from '../services/connectionMonitor';
 
 export const DEFAULT_SYNC_INTERVAL_MS = 3000;
+export const DEFAULT_MAX_RETRY_DELAY_MS = 15000;
 
 /**
  * Unified polling hook for automatic multiplayer game state synchronization.
@@ -16,20 +27,29 @@ export function useSessionSync({
                                    sessionId,
                                    enabled = true,
                                    intervalMs = DEFAULT_SYNC_INTERVAL_MS,
-                                   onStateChange
+                                   maxRetryDelayMs = DEFAULT_MAX_RETRY_DELAY_MS,
+                                   onStateChange,
+                                   onReconnect
                                }) {
     const [syncVersion, setSyncVersion] = useState(0);
     const [lastState, setLastState] = useState(null);
     const [syncError, setSyncError] = useState(null);
+    const [recoveryCount, setRecoveryCount] = useState(0);
 
     const stateVersionRef = useRef(null);
     const inFlightRef = useRef(false);
     const activeRef = useRef(false);
     const onStateChangeRef = useRef(onStateChange);
+    const onReconnectRef = useRef(onReconnect);
+    const runNowRef = useRef(null);
 
     useEffect(() => {
         onStateChangeRef.current = onStateChange;
     }, [onStateChange]);
+
+    useEffect(() => {
+        onReconnectRef.current = onReconnect;
+    }, [onReconnect]);
 
     // Reset tracked version when switching sessions
     useEffect(() => {
@@ -37,6 +57,7 @@ export function useSessionSync({
         setSyncVersion(0);
         setLastState(null);
         setSyncError(null);
+        setRecoveryCount(0);
     }, [sessionId]);
 
     const pollOnce = useCallback(async () => {
@@ -58,6 +79,8 @@ export function useSessionSync({
 
             setSyncError(null);
 
+            const recovered = reportConnectionSuccess();
+
             const previousVersion = stateVersionRef.current;
             const nextVersion = response.stateVersion;
 
@@ -69,6 +92,15 @@ export function useSessionSync({
 
             if (nextVersion !== undefined && nextVersion !== null) {
                 stateVersionRef.current = nextVersion;
+            }
+
+            if (recovered) {
+                setLastState(response);
+                setSyncVersion((prev) => prev + 1);
+                setRecoveryCount((prev) => prev + 1);
+                onStateChangeRef.current?.(response, { recovered: true });
+                onReconnectRef.current?.(response);
+                return response;
             }
 
             // Avoid unnecessary UI updates when nothing changed after initial sync
@@ -90,6 +122,10 @@ export function useSessionSync({
             // Temporary network failures should not break the polling loop
             if (activeRef.current) {
                 setSyncError(error);
+
+                if (isConnectionProblem(error)) {
+                    reportConnectionFailure();
+                }
             }
             return null;
         } finally {
@@ -105,24 +141,74 @@ export function useSessionSync({
 
         activeRef.current = true;
 
-        // Initial baseline sync
-        pollOnce();
+        let timerId = null;
+        let cancelled = false;
 
-        const intervalId = window.setInterval(() => {
-            pollOnce();
-        }, intervalMs);
+        function nextDelay() {
+            const { failures } = getConnectionState();
+
+            return failures > 0
+                ? getRetryDelay(failures, intervalMs, maxRetryDelayMs)
+                : intervalMs;
+        }
+
+        function schedule(delay) {
+            window.clearTimeout(timerId);
+
+            if (cancelled) {
+                return;
+            }
+
+            timerId = window.setTimeout(run, delay);
+            reportNextRetry(Date.now() + delay);
+        }
+
+        async function run() {
+            window.clearTimeout(timerId);
+
+            await pollOnce();
+
+            schedule(nextDelay());
+        }
+
+        function handleOffline() {
+            reportBrowserOffline();
+        }
+
+        function handleOnline() {
+            run();
+        }
+
+        runNowRef.current = run;
+
+        window.addEventListener('offline', handleOffline);
+        window.addEventListener('online', handleOnline);
+
+        // Initial baseline sync
+        run();
 
         return () => {
+            cancelled = true;
             activeRef.current = false;
-            window.clearInterval(intervalId);
+            runNowRef.current = null;
+            window.clearTimeout(timerId);
+            window.removeEventListener('offline', handleOffline);
+            window.removeEventListener('online', handleOnline);
+            resetConnectionState();
         };
-    }, [sessionId, enabled, intervalMs, pollOnce]);
+    }, [sessionId, enabled, intervalMs, maxRetryDelayMs, pollOnce]);
+
+    const retryNow = useCallback(() => {
+        return runNowRef.current?.() ?? Promise.resolve();
+    }, []);
 
     return {
         syncVersion,
         lastState,
         syncError,
-        triggerSync: pollOnce
+        recoveryCount,
+        triggerSync: pollOnce,
+        retryNow
     };
 }
 

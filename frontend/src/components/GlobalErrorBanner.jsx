@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { subscribeToApiErrors } from '../services/apiErrorHandler';
+import useConnectionStatus from '../hooks/useConnectionStatus';
 
 export default function GlobalErrorBanner() {
     const [activeError, setActiveError] = useState(null);
+    const { isConnected, lastRecoveredAt } = useConnectionStatus();
+    const seenRecoveryRef = useRef(lastRecoveredAt);
 
     useEffect(() => {
         return subscribeToApiErrors((apiError) => {
@@ -11,7 +14,20 @@ export default function GlobalErrorBanner() {
         });
     }, []);
 
+    useEffect(() => {
+        if (!lastRecoveredAt || lastRecoveredAt === seenRecoveryRef.current) {
+            return;
+        }
+
+        seenRecoveryRef.current = lastRecoveredAt;
+        setActiveError((current) => (current?.isNetworkError ? null : current));
+    }, [lastRecoveredAt]);
+
     if (!activeError) {
+        return null;
+    }
+
+    if (activeError.isNetworkError && !isConnected) {
         return null;
     }
 
