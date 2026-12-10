@@ -712,6 +712,7 @@
     color: var(--game-text);
     font: inherit;
     text-align: left;
+    white-space: normal;
 
     cursor: pointer;
 
@@ -761,6 +762,7 @@
 }
 
 .room-objective__text {
+    flex: 1 1 auto;
     min-width: 0;
 
     display: flex;
@@ -788,12 +790,13 @@
 }
 
 .room-objective__detail {
-    overflow: hidden;
+    max-width: 100%;
 
     color: var(--game-muted);
     font-size: 11px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.35;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .room-objective--done .room-objective__label,
@@ -982,32 +985,60 @@
    GAME LAYOUT REFINEMENTS
 -------------------------------------------------- */
 
-.investigation-map--no-external {
-    grid-template-columns:
-        minmax(400px, 1.45fr)
-        minmax(320px, 1fr);
+@media (min-width: 1051px) {
+    .investigation-map {
+        grid-template-columns:
+            minmax(240px, 0.75fr)
+            minmax(420px, 1.75fr)
+            minmax(300px, 1fr);
+    }
 }
 
 .active-session__session-id {
     color: var(--game-subtle);
 }
 
+.evidence-entry {
+    justify-content: flex-start;
+}
+
 .evidence-entry p {
     display: -webkit-box;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 1;
-    line-clamp: 1;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
 
     margin: 0;
     overflow: hidden;
 }
 
-.evidence-entry__finder {
-    overflow: hidden;
+.evidence-entry__header strong {
+    min-width: 0;
+}
 
+.evidence-entry__meta {
+    flex: 0 0 auto;
+
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.evidence-entry__meta > span {
     color: var(--game-subtle);
-    text-overflow: ellipsis;
+    font-size: 9px;
+}
+
+.evidence-entry__finder {
+    color: #8fb3dc;
+    font-size: 9px;
     white-space: nowrap;
+}
+
+@media (min-width: 1051px) {
+    .evidence-entry {
+        flex-basis: 330px;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1018,12 +1049,6 @@
 
     .play-mode__option {
         transition: none;
-    }
-}
-
-@media (max-width: 1050px) {
-    .investigation-map--no-external {
-        grid-template-columns: repeat(2, minmax(300px, 1fr));
     }
 }
 
@@ -1040,8 +1065,7 @@
         flex: 0 0 auto;
     }
 
-    .investigation-map,
-    .investigation-map--no-external {
+    .investigation-map {
         display: flex;
         flex-direction: column;
         gap: 9px;

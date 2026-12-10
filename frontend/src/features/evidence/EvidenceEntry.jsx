@@ -9,13 +9,15 @@ export default function EvidenceEntry({ entry, discoveredByName }) {
     const finder = discoveredByName || "a teammate";
 
     return (
-        <article className="evidence-entry">
+        <article className="evidence-entry" title={entry.description || undefined}>
             <div className="evidence-entry__header">
                 <strong>{entry.title}</strong>
-                {formattedTime && <span>{formattedTime}</span>}
+                <span className="evidence-entry__meta">
+                    <small className="evidence-entry__finder">Found by {finder}</small>
+                    {formattedTime && <span>{formattedTime}</span>}
+                </span>
             </div>
             {entry.description && <p>{entry.description}</p>}
-            <small className="evidence-entry__finder">Found by {finder}</small>
         </article>
     );
 }
