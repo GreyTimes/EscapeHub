@@ -26,7 +26,7 @@ unchanged: all new styles are in `frontend/src/styles/uiux.css` and use the exis
 | 4 | Evidence Journal | Shows the player's user id instead of a name | High | Done |
 | 5 | Lobby | Members are shown as user ids | High | Done |
 | 6 | Game | Header shows "Active Mission" instead of the mission title after resuming | Medium | Done |
-| 7 | Game | The External Data column takes a third of the screen even when the room has no external puzzle | Medium | Done |
+| 7 | Game | The External Data column takes a third of the screen even when the room has no external puzzle | Medium | Kept: hiding it made the map change size on every move |
 | 8 | Home | Developer information ("Environment: Backend Connected") shown to players | Low | Done |
 | 9 | Whole frontend | 22 inline styles and `!important` rules that override them (e.g. dark green "Puzzle solved." on a dark background) | Medium | Done for puzzles, teams, lobby, results |
 | 10 | Game | Five manual Refresh buttons although automatic sync exists (#77) | Low | For discussion |
@@ -55,7 +55,7 @@ Keep the existing dark investigation theme and apply it everywhere:
 | Teams and lobby | Cards, join code in a frame, member names with a Leader badge | `teams/TeamsPage.jsx`, `teams/TeamDetails.jsx`, `lobby/LobbyPage.jsx`, `lobby/LobbyMembers.jsx` |
 | Journal names | "Found by Maria" / "Found by You" | `evidence/EvidenceEntry.jsx`, `evidence/EvidenceJournal.jsx`, `session/ActiveSession.jsx` |
 | Mission title | Title taken from the mission catalogue when the session has none | `session/ActiveSession.jsx` |
-| External Data column | Only shown when the room has an external puzzle; otherwise the map gets the space | `exploration/InvestigationMap.jsx` |
+| External Data column | Always shown, so the map keeps the same size when moving between rooms; rooms without an external puzzle show an empty state | `exploration/InvestigationMap.jsx` |
 | Puzzle cards | CSS classes instead of inline styles, readable "Puzzle solved." | `puzzle/RoomPuzzles.jsx` |
 | Mobile | Panels stacked; inventory sticks to the bottom | `styles/uiux.css` |
 | Home | Connection bar only when the backend does not answer | `App.jsx` |
@@ -68,7 +68,7 @@ Correct answers are never shown.
 
 | Screen | Before | After |
 |---|---|---|
-| Game | Room checklist missing, nothing to click on the map, External Data column always visible | Room objectives with progress, clickable markers on the map, External Data only when needed |
+| Game | Room checklist missing, nothing to click on the map | Room objectives with progress, clickable markers on the map |
 | Mobile | Map wider than the screen, room panel hidden | Panels stacked, no horizontal scroll, inventory always visible |
 | Play mode | Two plain buttons | Two cards with description, in the game theme |
 | Resume mission | Plain text and a button | Resume card with mode and start time |

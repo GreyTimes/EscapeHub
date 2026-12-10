@@ -502,12 +502,6 @@ function InvestigationMap({
 
     const players = currentMapData.players ?? [];
 
-    const hasExternalPuzzles =
-        Boolean(puzzleState.hasCurrentContextData) &&
-        (puzzleState.puzzles ?? []).some(
-            (puzzle) => puzzle.type === 'EXTERNAL_DATA'
-        );
-
     const currentPosition = currentNode
         ? positions.get(currentNode.id)
         : null;
@@ -527,19 +521,11 @@ function InvestigationMap({
     }
 
     return (
-        <section
-            className={
-                hasExternalPuzzles
-                    ? 'investigation-map'
-                    : 'investigation-map investigation-map--no-external'
-            }
-        >
-            {hasExternalPuzzles && (
-                <ExternalDataPuzzle
-                    sessionId={sessionId}
-                    puzzleState={puzzleState}
-                />
-            )}
+        <section className="investigation-map">
+            <ExternalDataPuzzle
+                sessionId={sessionId}
+                puzzleState={puzzleState}
+            />
 
             {/* Center: Investigation Map */}
 
