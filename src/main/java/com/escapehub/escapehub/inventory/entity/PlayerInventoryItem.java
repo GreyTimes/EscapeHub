@@ -9,6 +9,11 @@ import java.util.UUID;
         name = "player_inventory_items",
         uniqueConstraints = {
                 @UniqueConstraint(
+                        name = "uk_player_inventory_session_item",
+                        columnNames = {"session_id", "inventory_item_id"}
+                ),
+                @UniqueConstraint(
+                        name = "uk_player_inventory_member_item",
                         columnNames = {"session_member_id", "inventory_item_id"}
                 )
         }
@@ -18,6 +23,9 @@ public class PlayerInventoryItem {
     @Id
     @GeneratedValue
     private UUID id;
+
+    @Column(name = "session_id", nullable = false)
+    private UUID sessionId;
 
     @Column(name = "session_member_id", nullable = false)
     private UUID sessionMemberId;
@@ -31,7 +39,12 @@ public class PlayerInventoryItem {
     public PlayerInventoryItem() {
     }
 
-    public PlayerInventoryItem(UUID sessionMemberId, UUID inventoryItemId) {
+    public PlayerInventoryItem(
+            UUID sessionId,
+            UUID sessionMemberId,
+            UUID inventoryItemId
+    ) {
+        this.sessionId = sessionId;
         this.sessionMemberId = sessionMemberId;
         this.inventoryItemId = inventoryItemId;
         this.collectedAt = Instant.now();
@@ -46,6 +59,14 @@ public class PlayerInventoryItem {
 
     public UUID getId() {
         return id;
+    }
+
+    public UUID getSessionId() {
+        return sessionId;
+    }
+
+    public void setSessionId(UUID sessionId) {
+        this.sessionId = sessionId;
     }
 
     public UUID getSessionMemberId() {
