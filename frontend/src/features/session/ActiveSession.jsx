@@ -224,6 +224,25 @@ function ActiveSession({
         );
     }
 
+    if (currentSession.status === 'ABANDONED') {
+        return (
+            <section className="app-card">
+                <span className="app-card__eyebrow">SESSION ENDED</span>
+                <h2>Mission Abandoned</h2>
+                <p>
+                    This mission session has been abandoned and is no longer active.
+                </p>
+                <button
+                    type="button"
+                    className="button button--primary"
+                    onClick={() => onSessionAbandoned?.(currentSession)}
+                >
+                    Back to Missions
+                </button>
+            </section>
+        );
+    }
+
     const missionTitle = knownTitle ?? catalogueTitle ?? 'Active Mission';
 
     const shortSessionId = sessionId

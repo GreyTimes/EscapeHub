@@ -16,6 +16,8 @@ import java.util.UUID;
 public interface MissionSessionRepository extends JpaRepository<MissionSession, UUID> {
     boolean existsByTeamIdAndStatus(UUID teamId, MissionSessionStatus status);
 
+    Optional<MissionSession> findByLobbyId(UUID lobbyId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from MissionSession s where s.id = :id")
     Optional<MissionSession> findByIdForUpdate(@Param("id") UUID id);

@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 
 import CreateTeamForm from './CreateTeamForm.jsx';
 import JoinTeamForm from './JoinTeamForm.jsx';
 import TeamDetails from './TeamDetails.jsx';
 import LobbyPage from '../lobby/LobbyPage.jsx';
+import { getTeam } from './teamsApi.js';
 
 import {
     createLobby,
@@ -112,6 +113,27 @@ function TeamsPage({
         }
     }
 
+    const handleLobbyUpdated = useCallback(async (updatedLobby) => {
+        if (!team?.teamId || !updatedLobby?.members) {
+            return;
+        }
+
+        const currentMemberCount = team.members?.length ?? 0;
+
+        if (updatedLobby.members.length === currentMemberCount) {
+            return;
+        }
+
+        try {
+            const refreshedTeam = await getTeam(team.teamId);
+            if (refreshedTeam) {
+                setTeam(refreshedTeam);
+            }
+        } catch {
+            // Keep existing team details on temporary network failure.
+        }
+    }, [team]);
+
     return (
         <section>
             <h2>Team Setup</h2>
@@ -155,6 +177,7 @@ function TeamsPage({
                                 ])
                             )}
                             onSessionStarted={onSessionStarted}
+                            onLobbyUpdated={handleLobbyUpdated}
                         />
                     )}
 

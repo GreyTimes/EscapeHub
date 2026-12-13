@@ -11,7 +11,8 @@ function AvailableRoomItems({
                                 sessionId,
                                 roomId,
                                 inventoryFull,
-                                onInventoryChanged
+                                onInventoryChanged,
+                                syncVersion = 0
                             }) {
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -85,6 +86,40 @@ function AvailableRoomItems({
             requestVersionRef.current++;
         };
     }, [loadItems]);
+
+    useEffect(() => {
+        if (!sessionId || !roomId || syncVersion === 0) {
+            return undefined;
+        }
+
+        let cancelled = false;
+        const requestVersion = requestVersionRef.current;
+
+        async function syncItems() {
+            try {
+                const result = await getRoomInventoryItems(
+                    sessionId,
+                    roomId
+                );
+
+                if (cancelled || requestVersion !== requestVersionRef.current) {
+                    return;
+                }
+
+                setItems(Array.isArray(result) ? result : []);
+                setLoadedKey(requestKey);
+                setLoadError(null);
+            } catch {
+                // Keep existing state on transient network failure; polling will retry.
+            }
+        }
+
+        syncItems();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [sessionId, roomId, syncVersion, requestKey]);
 
     async function handleCollect(itemId) {
         const requestVersion = requestVersionRef.current;

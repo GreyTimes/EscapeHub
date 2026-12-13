@@ -148,6 +148,7 @@ function RoomDetails({
                             <AvailableEvidence
                                 sessionId={sessionId}
                                 roomId={room.id}
+                                syncVersion={syncVersion}
                                 onProgressChanged={onProgressChanged}
                             />
                         </div>
@@ -172,6 +173,7 @@ function RoomDetails({
                                 sessionId={sessionId}
                                 roomId={room.id}
                                 inventoryFull={inventoryFull}
+                                syncVersion={syncVersion}
                                 onInventoryChanged={onInventoryChanged}
                             />
                         </div>

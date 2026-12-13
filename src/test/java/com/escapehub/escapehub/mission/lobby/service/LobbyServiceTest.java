@@ -16,6 +16,9 @@ import com.escapehub.escapehub.mission.session.service.SessionException;
 import com.escapehub.escapehub.team.entity.Team;
 import com.escapehub.escapehub.team.repository.TeamMemberRepository;
 import com.escapehub.escapehub.team.repository.TeamRepository;
+import com.escapehub.escapehub.user.entity.User;
+import com.escapehub.escapehub.user.entity.UserRole;
+import com.escapehub.escapehub.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -47,6 +50,8 @@ class LobbyServiceTest {
     private SessionMemberRepository sessionMemberRepository;
     @Mock
     private MissionSessionService missionSessionService;
+    @Mock
+    private UserRepository userRepository;
 
     private LobbyService lobbyService;
 
@@ -64,7 +69,8 @@ class LobbyServiceTest {
                 teamMemberRepository,
                 missionSessionRepository,
                 sessionMemberRepository,
-                missionSessionService
+                missionSessionService,
+                userRepository
         );
     }
 
@@ -72,6 +78,9 @@ class LobbyServiceTest {
     void leaderCanCreateLobbyAndIsAddedAsFirstMember() {
         Team team = new Team("Detectives", "DET123", leaderId);
         team.setId(teamId);
+
+        User leaderUser = new User("Leader One", UserRole.PLAYER);
+        leaderUser.setId(leaderId);
 
         when(teamRepository.findById(teamId)).thenReturn(Optional.of(team));
         when(lobbyRepository.existsByTeamIdAndStatus(teamId, LobbyStatus.WAITING)).thenReturn(false);
@@ -87,6 +96,7 @@ class LobbyServiceTest {
             saved.setId(UUID.randomUUID());
             return saved;
         });
+        when(userRepository.findAllById(List.of(leaderId))).thenReturn(List.of(leaderUser));
 
         LobbyResponse response = lobbyService.createLobby(teamId, missionVersionId, leaderId);
 
@@ -95,6 +105,8 @@ class LobbyServiceTest {
         assertEquals(LobbyStatus.WAITING, response.status());
         assertEquals(1, response.members().size());
         assertEquals(leaderId, response.members().getFirst().userId());
+        assertEquals("Leader One", response.members().getFirst().displayName());
+        assertNull(response.sessionId());
     }
 
     @Test
@@ -122,18 +134,64 @@ class LobbyServiceTest {
         LobbyMember leaderMember = new LobbyMember(lobbyId, leaderId);
         LobbyMember joiningMember = new LobbyMember(lobbyId, memberId);
 
-        when(lobbyRepository.findById(lobbyId)).thenReturn(Optional.of(lobby));
+        User leaderUser = new User("Leader One", UserRole.PLAYER);
+        leaderUser.setId(leaderId);
+        User memberUser = new User("Player Two", UserRole.PLAYER);
+        memberUser.setId(memberId);
+
+        when(lobbyRepository.findByIdForUpdate(lobbyId)).thenReturn(Optional.of(lobby));
         when(teamMemberRepository.existsByTeamIdAndUserId(teamId, memberId)).thenReturn(true);
         when(lobbyMemberRepository.existsByLobbyIdAndUserId(lobbyId, memberId)).thenReturn(false);
         when(sessionMemberRepository.existsByUserIdAndSessionStatus(memberId, MissionSessionStatus.ACTIVE)).thenReturn(false);
         when(lobbyMemberRepository.countByLobbyId(lobbyId)).thenReturn(1L);
         when(lobbyMemberRepository.findByLobbyIdOrderByJoinedAtAsc(lobbyId))
                 .thenReturn(List.of(leaderMember, joiningMember));
+        when(userRepository.findAllById(List.of(leaderId, memberId)))
+                .thenReturn(List.of(leaderUser, memberUser));
 
         LobbyResponse response = lobbyService.joinLobby(lobbyId, memberId);
 
         assertEquals(2, response.members().size());
+        assertEquals("Player Two", response.members().getLast().displayName());
         verify(lobbyMemberRepository).save(any(LobbyMember.class));
+    }
+
+    @Test
+    void getLobbyReturnsSessionIdAndMemberNamesAfterLobbyStarts() {
+        UUID lobbyId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+
+        Lobby lobby = new Lobby(teamId, missionVersionId, leaderId);
+        lobby.setId(lobbyId);
+        lobby.setStatus(LobbyStatus.STARTED);
+
+        MissionSession startedSession = new MissionSession(missionVersionId, SessionMode.TEAM, teamId, leaderId);
+        startedSession.setId(sessionId);
+        startedSession.setLobbyId(lobbyId);
+
+        User leaderUser = new User("Leader One", UserRole.PLAYER);
+        leaderUser.setId(leaderId);
+        User memberUser = new User("Player Two", UserRole.PLAYER);
+        memberUser.setId(memberId);
+
+        when(lobbyRepository.findById(lobbyId)).thenReturn(Optional.of(lobby));
+        when(teamMemberRepository.existsByTeamIdAndUserId(teamId, memberId)).thenReturn(true);
+        when(lobbyMemberRepository.findByLobbyIdOrderByJoinedAtAsc(lobbyId))
+                .thenReturn(List.of(
+                        new LobbyMember(lobbyId, leaderId),
+                        new LobbyMember(lobbyId, memberId)
+                ));
+        when(userRepository.findAllById(List.of(leaderId, memberId)))
+                .thenReturn(List.of(leaderUser, memberUser));
+        when(missionSessionRepository.findByLobbyId(lobbyId))
+                .thenReturn(Optional.of(startedSession));
+
+        LobbyResponse response = lobbyService.getLobby(lobbyId, memberId);
+
+        assertEquals(LobbyStatus.STARTED, response.status());
+        assertEquals(sessionId, response.sessionId());
+        assertEquals("Leader One", response.members().get(0).displayName());
+        assertEquals("Player Two", response.members().get(1).displayName());
     }
 
     @Test
@@ -143,7 +201,7 @@ class LobbyServiceTest {
         Lobby lobby = new Lobby(teamId, missionVersionId, leaderId);
         lobby.setId(lobbyId);
 
-        when(lobbyRepository.findById(lobbyId)).thenReturn(Optional.of(lobby));
+        when(lobbyRepository.findByIdForUpdate(lobbyId)).thenReturn(Optional.of(lobby));
         when(teamMemberRepository.existsByTeamIdAndUserId(teamId, outsiderId)).thenReturn(false);
 
         SessionException exception = assertThrows(
@@ -161,7 +219,7 @@ class LobbyServiceTest {
         Lobby lobby = new Lobby(teamId, missionVersionId, leaderId);
         lobby.setId(lobbyId);
 
-        when(lobbyRepository.findById(lobbyId)).thenReturn(Optional.of(lobby));
+        when(lobbyRepository.findByIdForUpdate(lobbyId)).thenReturn(Optional.of(lobby));
         when(teamMemberRepository.existsByTeamIdAndUserId(teamId, memberId)).thenReturn(true);
         when(lobbyMemberRepository.existsByLobbyIdAndUserId(lobbyId, memberId)).thenReturn(false);
         when(sessionMemberRepository.existsByUserIdAndSessionStatus(memberId, MissionSessionStatus.ACTIVE)).thenReturn(false);
@@ -182,7 +240,7 @@ class LobbyServiceTest {
         Lobby lobby = new Lobby(teamId, missionVersionId, leaderId);
         lobby.setId(lobbyId);
 
-        when(lobbyRepository.findById(lobbyId)).thenReturn(Optional.of(lobby));
+        when(lobbyRepository.findByIdForUpdate(lobbyId)).thenReturn(Optional.of(lobby));
         when(lobbyMemberRepository.findByLobbyIdOrderByJoinedAtAsc(lobbyId))
                 .thenReturn(List.of(new LobbyMember(lobbyId, leaderId)));
 
@@ -201,7 +259,7 @@ class LobbyServiceTest {
         Lobby lobby = new Lobby(teamId, missionVersionId, leaderId);
         lobby.setId(lobbyId);
 
-        when(lobbyRepository.findById(lobbyId)).thenReturn(Optional.of(lobby));
+        when(lobbyRepository.findByIdForUpdate(lobbyId)).thenReturn(Optional.of(lobby));
 
         SessionException exception = assertThrows(
                 SessionException.class,
@@ -222,7 +280,7 @@ class LobbyServiceTest {
         createdSession.setId(UUID.randomUUID());
         createdSession.setLobbyId(lobbyId);
 
-        when(lobbyRepository.findById(lobbyId)).thenReturn(Optional.of(lobby));
+        when(lobbyRepository.findByIdForUpdate(lobbyId)).thenReturn(Optional.of(lobby));
         when(lobbyMemberRepository.findByLobbyIdOrderByJoinedAtAsc(lobbyId))
                 .thenReturn(List.of(
                         new LobbyMember(lobbyId, leaderId),
