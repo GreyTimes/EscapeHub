@@ -15,12 +15,16 @@ import com.escapehub.escapehub.mission.session.service.SessionException;
 import com.escapehub.escapehub.team.entity.Team;
 import com.escapehub.escapehub.team.repository.TeamMemberRepository;
 import com.escapehub.escapehub.team.repository.TeamRepository;
+import com.escapehub.escapehub.user.entity.User;
+import com.escapehub.escapehub.user.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class LobbyService {
@@ -32,6 +36,7 @@ public class LobbyService {
     private final MissionSessionRepository missionSessionRepository;
     private final SessionMemberRepository sessionMemberRepository;
     private final MissionSessionService missionSessionService;
+    private final UserRepository userRepository;
 
     public LobbyService(
             LobbyRepository lobbyRepository,
@@ -40,7 +45,8 @@ public class LobbyService {
             TeamMemberRepository teamMemberRepository,
             MissionSessionRepository missionSessionRepository,
             SessionMemberRepository sessionMemberRepository,
-            MissionSessionService missionSessionService
+            MissionSessionService missionSessionService,
+            UserRepository userRepository
     ) {
         this.lobbyRepository = lobbyRepository;
         this.lobbyMemberRepository = lobbyMemberRepository;
@@ -49,6 +55,7 @@ public class LobbyService {
         this.missionSessionRepository = missionSessionRepository;
         this.sessionMemberRepository = sessionMemberRepository;
         this.missionSessionService = missionSessionService;
+        this.userRepository = userRepository;
     }
 
     @Transactional
@@ -92,7 +99,7 @@ public class LobbyService {
         Lobby lobby = lobbyRepository.save(new Lobby(teamId, missionVersionId, currentUserId));
         LobbyMember leaderMember = lobbyMemberRepository.save(new LobbyMember(lobby.getId(), currentUserId));
 
-        return LobbyResponse.from(lobby, List.of(leaderMember));
+        return buildLobbyResponse(lobby, List.of(leaderMember));
     }
 
     @Transactional(readOnly = true)
@@ -112,7 +119,7 @@ public class LobbyService {
         }
 
         List<LobbyMember> members = lobbyMemberRepository.findByLobbyIdOrderByJoinedAtAsc(lobbyId);
-        return LobbyResponse.from(lobby, members);
+        return buildLobbyResponse(lobby, members);
     }
 
     @Transactional(readOnly = true)
@@ -122,7 +129,7 @@ public class LobbyService {
     ) {
         requireUser(currentUserId);
 
-        Team team = teamRepository.findById(teamId)
+        teamRepository.findById(teamId)
                 .orElseThrow(() -> new SessionException(
                         SessionException.Reason.TEAM_NOT_FOUND,
                         "Team not found."
@@ -150,14 +157,14 @@ public class LobbyService {
                         lobby.getId()
                 );
 
-        return LobbyResponse.from(lobby, members);
+        return buildLobbyResponse(lobby, members);
     }
 
     @Transactional
     public LobbyResponse joinLobby(UUID lobbyId, UUID currentUserId) {
         requireUser(currentUserId);
 
-        Lobby lobby = findLobbyOrThrow(lobbyId);
+        Lobby lobby = findLobbyForUpdateOrThrow(lobbyId);
 
         if (!lobby.isWaiting()) {
             throw new SessionException(
@@ -197,14 +204,14 @@ public class LobbyService {
         lobbyMemberRepository.save(new LobbyMember(lobbyId, currentUserId));
         List<LobbyMember> members = lobbyMemberRepository.findByLobbyIdOrderByJoinedAtAsc(lobbyId);
 
-        return LobbyResponse.from(lobby, members);
+        return buildLobbyResponse(lobby, members);
     }
 
     @Transactional
     public MissionSession startMission(UUID lobbyId, UUID currentUserId) {
         requireUser(currentUserId);
 
-        Lobby lobby = findLobbyOrThrow(lobbyId);
+        Lobby lobby = findLobbyForUpdateOrThrow(lobbyId);
 
         if (!lobby.isWaiting()) {
             throw new SessionException(
@@ -255,8 +262,40 @@ public class LobbyService {
         return session;
     }
 
+    private LobbyResponse buildLobbyResponse(Lobby lobby, List<LobbyMember> members) {
+        List<UUID> userIds = members.stream()
+                .map(LobbyMember::getUserId)
+                .distinct()
+                .toList();
+
+        Map<UUID, String> displayNamesByUserId = userIds.isEmpty()
+                ? Map.of()
+                : userRepository.findAllById(userIds).stream()
+                .collect(Collectors.toMap(
+                        User::getId,
+                        User::getDisplayName,
+                        (first, second) -> first
+                ));
+
+        UUID sessionId = lobby.getStatus() == LobbyStatus.STARTED
+                ? missionSessionRepository.findByLobbyId(lobby.getId())
+                .map(MissionSession::getId)
+                .orElse(null)
+                : null;
+
+        return LobbyResponse.from(lobby, members, displayNamesByUserId, sessionId);
+    }
+
     private Lobby findLobbyOrThrow(UUID lobbyId) {
         return lobbyRepository.findById(lobbyId)
+                .orElseThrow(() -> new SessionException(
+                        SessionException.Reason.LOBBY_NOT_FOUND,
+                        "Lobby not found."
+                ));
+    }
+
+    private Lobby findLobbyForUpdateOrThrow(UUID lobbyId) {
+        return lobbyRepository.findByIdForUpdate(lobbyId)
                 .orElseThrow(() -> new SessionException(
                         SessionException.Reason.LOBBY_NOT_FOUND,
                         "Lobby not found."

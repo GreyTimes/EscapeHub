@@ -368,6 +368,8 @@ public class PuzzleService {
 
         if (!correct) {
             progressRepository.save(progress);
+            session.incrementStateVersion();
+            sessionRepository.save(session);
 
             return new PuzzleAnswerResponse(
                     puzzleId,

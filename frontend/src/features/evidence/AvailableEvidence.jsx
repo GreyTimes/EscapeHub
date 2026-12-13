@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
@@ -8,7 +7,7 @@ import {
 
 import GameState from '../../components/GameState';
 
-function AvailableEvidence({ sessionId, roomId, onProgressChanged }) {
+function AvailableEvidence({ sessionId, roomId, onProgressChanged, syncVersion = 0 }) {
     const [evidence, setEvidence] = useState([]);
     const [loading, setLoading] = useState(true);
     const [discoveringId, setDiscoveringId] = useState(null);
@@ -80,6 +79,40 @@ function AvailableEvidence({ sessionId, roomId, onProgressChanged }) {
             requestVersionRef.current++;
         };
     }, [loadEvidence]);
+
+    useEffect(() => {
+        if (!sessionId || !roomId || syncVersion === 0) {
+            return undefined;
+        }
+
+        let cancelled = false;
+        const requestVersion = requestVersionRef.current;
+
+        async function syncEvidence() {
+            try {
+                const result = await getAvailableRoomEvidence(
+                    sessionId,
+                    roomId
+                );
+
+                if (cancelled || requestVersion !== requestVersionRef.current) {
+                    return;
+                }
+
+                setEvidence(Array.isArray(result) ? result : []);
+                setLoadedKey(requestKey);
+                setLoadError(null);
+            } catch {
+                // Keep existing state on transient network failure; polling will retry.
+            }
+        }
+
+        syncEvidence();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [sessionId, roomId, syncVersion, requestKey]);
 
     async function handleExamine(evidenceId) {
         const requestVersion = requestVersionRef.current;
