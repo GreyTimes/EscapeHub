@@ -32,6 +32,21 @@ export function AuthProvider({ children }) {
     const [isAuthenticating, setIsAuthenticating] = useState(false);
 
     const initializationAttempt = useRef(0);
+    const statusRef = useRef(status);
+    const isMountedRef = useRef(true);
+    const unauthorizedVerificationRef = useRef(null);
+
+    useEffect(() => {
+        statusRef.current = status;
+    }, [status]);
+
+    useEffect(() => {
+        isMountedRef.current = true;
+
+        return () => {
+            isMountedRef.current = false;
+        };
+    }, []);
 
     const initialize = useCallback(async () => {
         const attempt = ++initializationAttempt.current;
@@ -46,7 +61,10 @@ export function AuthProvider({ children }) {
             let currentUser;
 
             try {
-                currentUser = await getCurrentUser();
+                currentUser = await getCurrentUser({
+                    skipUnauthorizedHandler: true,
+                    silentError: true
+                });
             } catch (requestError) {
                 if (requestError.status === 401) {
                     if (attempt === initializationAttempt.current) {
@@ -83,11 +101,43 @@ export function AuthProvider({ children }) {
             initializationAttempt.current += 1;
         };
     }, [initialize]);
-    
+
     useEffect(() => {
         return registerUnauthorizedHandler(() => {
-            setUser(null);
-            setStatus('unauthenticated');
+            if (statusRef.current !== 'authenticated') {
+                return;
+            }
+
+            if (unauthorizedVerificationRef.current) {
+                return;
+            }
+
+            const verification = getCurrentUser({
+                skipUnauthorizedHandler: true,
+                silentError: true
+            })
+                .then((currentUser) => {
+                    if (isMountedRef.current && currentUser) {
+                        setUser(currentUser);
+                        setStatus('authenticated');
+                    }
+                })
+                .catch((verificationError) => {
+                    if (
+                        isMountedRef.current &&
+                        verificationError?.status === 401
+                    ) {
+                        setUser(null);
+                        setStatus('unauthenticated');
+                    }
+                })
+                .finally(() => {
+                    if (unauthorizedVerificationRef.current === verification) {
+                        unauthorizedVerificationRef.current = null;
+                    }
+                });
+
+            unauthorizedVerificationRef.current = verification;
         });
     }, []);
 
@@ -152,7 +202,9 @@ export function AuthProvider({ children }) {
 
     const refreshUser = useCallback(async () => {
         try {
-            const currentUser = await getCurrentUser();
+            const currentUser = await getCurrentUser({
+                skipUnauthorizedHandler: true
+            });
 
             setUser(currentUser);
             setStatus('authenticated');
