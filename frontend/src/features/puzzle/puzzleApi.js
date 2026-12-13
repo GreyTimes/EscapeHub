@@ -23,7 +23,8 @@ export function searchExternalPuzzle(sessionId, puzzleId, query) {
         `/sessions/${sessionId}/puzzles/${puzzleId}/search`,
         {
             method: 'POST',
-            body: { query }
+            body: { query },
+            silentError: true
         }
     );
 }
