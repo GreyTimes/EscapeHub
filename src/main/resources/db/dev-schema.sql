@@ -25,3 +25,8 @@ ALTER TABLE IF EXISTS public.puzzles
 
 ALTER TABLE IF EXISTS public.puzzles
     ADD COLUMN IF NOT EXISTS alternative_only BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Shared session-level item collection tracking.
+
+ALTER TABLE IF EXISTS public.player_inventory_items
+    ADD COLUMN IF NOT EXISTS session_id UUID;
