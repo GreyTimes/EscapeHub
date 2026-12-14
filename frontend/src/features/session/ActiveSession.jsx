@@ -13,6 +13,7 @@ import InvestigationMap from '../exploration/InvestigationMap';
 import EvidenceJournal from '../evidence/EvidenceJournal';
 import MissionResults from './MissionResults';
 import InventoryBar from '../inventory/InventoryBar';
+import TeamChat from '../chat/TeamChat';
 import {
     getPlayerInventory,
     INVENTORY_SLOTS
@@ -49,6 +50,7 @@ function ActiveSession({
 
     const sessionId = currentSession.id;
     const isActive = currentSession.status === 'ACTIVE';
+    const isTeamMode = currentSession.mode === 'TEAM';
 
     const knownTitle =
         mission?.title ??
@@ -286,6 +288,15 @@ function ActiveSession({
                     >
                         {currentSession.status}
                     </span>
+
+                    {isActive && isTeamMode && (
+                        <TeamChat
+                            sessionId={sessionId}
+                            enabled={isActive && isTeamMode}
+                            syncTrigger={syncVersion}
+                            playerNames={playerNames}
+                        />
+                    )}
 
                     {isActive && (
                         <button
