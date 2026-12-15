@@ -480,12 +480,28 @@ class MissionDefinitionValidatorTest {
                         List.of("puzzle-b")
                 );
 
+        MissionDefinitionDocument.PuzzleData archiveCode =
+                new MissionDefinitionDocument.PuzzleData(
+                        "archive-code",
+                        "entry",
+                        "What is the code?",
+                        "B-1894",
+                        false,
+                        List.of(),
+                        PuzzleType.QUESTION,
+                        null,
+                        null,
+                        false,
+                        null,
+                        List.of("puzzle-a")
+                );
+
         MissionDefinitionDocument document = new MissionDefinitionDocument(
                 base.schemaVersion(),
                 base.mission(),
                 base.nodes(),
                 base.connections(),
-                List.of(puzzleA, puzzleB, puzzleC, base.puzzles().get(0)),
+                List.of(puzzleA, puzzleB, puzzleC, archiveCode),
                 base.evidence(),
                 base.inventoryItems(),
                 base.unlockRules()

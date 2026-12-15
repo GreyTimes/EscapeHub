@@ -252,6 +252,7 @@ public class PuzzleService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
     public PuzzleSearchResponse searchExternalPuzzle(
             UUID sessionId,
             UUID puzzleId,
