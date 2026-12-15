@@ -98,6 +98,7 @@ function CollaborativePuzzle({
     onProgressChanged
 }) {
     const puzzleId = puzzle?.id ?? null;
+    const isLocked = puzzle?.unlocked === false;
 
     const [contributionData, setContributionData] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -225,15 +226,26 @@ function CollaborativePuzzle({
         setLoadError(null);
         unconfirmedRef.current = null;
 
+        if (isLocked) {
+            setLoading(false);
+            return () => {
+                requestVersionRef.current += 1;
+            };
+        }
+
         loadContribution({ silent: false });
 
         return () => {
             requestVersionRef.current += 1;
         };
-    }, [loadContribution]);
+    }, [loadContribution, isLocked]);
 
     // Refresh progress automatically via the shared Automatic Game State Synchronization.
     useEffect(() => {
+        if (isLocked) {
+            return;
+        }
+
         if (!sessionId || !puzzleId || syncVersion === 0) {
             return;
         }
@@ -243,11 +255,13 @@ function CollaborativePuzzle({
         }
 
         loadContribution({ silent: true });
-    }, [sessionId, puzzleId, syncVersion, loadContribution]);
+    }, [sessionId, puzzleId, syncVersion, loadContribution, isLocked]);
 
     async function handleSubmit(event) {
         event.preventDefault();
-
+        if (isLocked) {
+            return;
+        }
         const trimmedAnswer = answer.trim();
 
         if (!trimmedAnswer || submitting || !sessionId || !puzzleId) {
@@ -416,7 +430,13 @@ function CollaborativePuzzle({
                     every teammate finishes their contribution.
                 </p>
 
-                {loading && !contributionData ? (
+                {isLocked ? (
+                    <GameState
+                        variant="unavailable"
+                        title="Puzzle locked"
+                        message="Complete the required puzzles first to unlock this puzzle."
+                    />
+                ) : loading && !contributionData ? (
                     <GameState
                         variant="loading"
                         message="Loading your assigned contribution..."

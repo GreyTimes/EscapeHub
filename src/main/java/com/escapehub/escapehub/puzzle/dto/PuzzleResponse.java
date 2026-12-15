@@ -15,20 +15,54 @@ public record PuzzleResponse(
         int attemptsUsed,
         PuzzleType type,
         String externalSource,
-        String externalQuery
+        String externalQuery,
+        boolean unlocked
 ) {
+    public PuzzleResponse(
+            UUID id,
+            UUID nodeId,
+            String question,
+            boolean finalPuzzle,
+            boolean solved,
+            int attemptsUsed,
+            PuzzleType type,
+            String externalSource,
+            String externalQuery
+    ) {
+        this(
+                id,
+                nodeId,
+                question,
+                finalPuzzle,
+                solved,
+                attemptsUsed,
+                type,
+                externalSource,
+                externalQuery,
+                true
+        );
+    }
 
     public static PuzzleResponse from(
             Puzzle puzzle,
             SessionPuzzleProgress progress
     ) {
-        return from(puzzle, progress, puzzle.isFinalPuzzle());
+        return from(puzzle, progress, puzzle.isFinalPuzzle(), true);
     }
 
     public static PuzzleResponse from(
             Puzzle puzzle,
             SessionPuzzleProgress progress,
             boolean effectiveFinalPuzzle
+    ) {
+        return from(puzzle, progress, effectiveFinalPuzzle, true);
+    }
+
+    public static PuzzleResponse from(
+            Puzzle puzzle,
+            SessionPuzzleProgress progress,
+            boolean effectiveFinalPuzzle,
+            boolean unlocked
     ) {
         boolean isExternalData =
                 puzzle.getType() == PuzzleType.EXTERNAL_DATA;
@@ -42,7 +76,8 @@ public record PuzzleResponse(
                 progress != null ? progress.getAttemptsUsed() : 0,
                 puzzle.getType(),
                 isExternalData ? puzzle.getExternalSource() : null,
-                isExternalData ? puzzle.getExternalQuery() : null
+                isExternalData ? puzzle.getExternalQuery() : null,
+                unlocked
         );
     }
 }
