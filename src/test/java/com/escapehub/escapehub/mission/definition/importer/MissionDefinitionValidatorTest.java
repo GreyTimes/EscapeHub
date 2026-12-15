@@ -108,6 +108,435 @@ class MissionDefinitionValidatorTest {
 
         assertDoesNotThrow(() -> validator.validate(document));
     }
+    @Test
+    void rejectsUnknownPuzzleDependencyReference() {
+        MissionDefinitionDocument base = validDocument(List.of());
+
+        MissionDefinitionDocument.PuzzleData dependentPuzzle =
+                new MissionDefinitionDocument.PuzzleData(
+                        "dependent-puzzle",
+                        "entry",
+                        "What is the answer?",
+                        "ANSWER",
+                        false,
+                        List.of(),
+                        PuzzleType.QUESTION,
+                        null,
+                        null,
+                        false,
+                        null,
+                        List.of("missing-puzzle")
+                );
+
+        MissionDefinitionDocument document = new MissionDefinitionDocument(
+                base.schemaVersion(),
+                base.mission(),
+                base.nodes(),
+                base.connections(),
+                List.of(base.puzzles().get(0), dependentPuzzle),
+                base.evidence(),
+                base.inventoryItems(),
+                base.unlockRules()
+        );
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+
+        assertTrue(exception.getMessage().contains("unknown puzzle"));
+        assertTrue(exception.getMessage().contains("missing-puzzle"));
+    }
+
+    @Test
+    void rejectsPuzzleDependingOnItself() {
+        MissionDefinitionDocument base = validDocument(List.of());
+
+        MissionDefinitionDocument.PuzzleData selfDependentPuzzle =
+                new MissionDefinitionDocument.PuzzleData(
+                        "self-dependent",
+                        "entry",
+                        "What is the answer?",
+                        "ANSWER",
+                        false,
+                        List.of(),
+                        PuzzleType.QUESTION,
+                        null,
+                        null,
+                        false,
+                        null,
+                        List.of("self-dependent")
+                );
+
+        MissionDefinitionDocument document = new MissionDefinitionDocument(
+                base.schemaVersion(),
+                base.mission(),
+                base.nodes(),
+                base.connections(),
+                List.of(base.puzzles().get(0), selfDependentPuzzle),
+                base.evidence(),
+                base.inventoryItems(),
+                base.unlockRules()
+        );
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+
+        assertTrue(exception.getMessage().contains("itself"));
+    }
+
+    @Test
+    void rejectsCircularPuzzleDependencies() {
+        MissionDefinitionDocument base = validDocument(List.of());
+
+        MissionDefinitionDocument.PuzzleData puzzleA =
+                new MissionDefinitionDocument.PuzzleData(
+                        "puzzle-a", "entry", "Question A?", "A",
+                        false, List.of(), PuzzleType.QUESTION,
+                        null, null, false, null, List.of("puzzle-b")
+                );
+
+        MissionDefinitionDocument.PuzzleData puzzleB =
+                new MissionDefinitionDocument.PuzzleData(
+                        "puzzle-b", "entry", "Question B?", "B",
+                        false, List.of(), PuzzleType.QUESTION,
+                        null, null, false, null, List.of("puzzle-c")
+                );
+
+        MissionDefinitionDocument.PuzzleData puzzleC =
+                new MissionDefinitionDocument.PuzzleData(
+                        "puzzle-c", "entry", "Question C?", "C",
+                        false, List.of(), PuzzleType.QUESTION,
+                        null, null, false, null, List.of("puzzle-a")
+                );
+
+        MissionDefinitionDocument document = new MissionDefinitionDocument(
+                base.schemaVersion(),
+                base.mission(),
+                base.nodes(),
+                base.connections(),
+                List.of(puzzleA, puzzleB, puzzleC),
+                base.evidence(),
+                base.inventoryItems(),
+                base.unlockRules()
+        );
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+
+        assertTrue(exception.getMessage().toLowerCase().contains("circular"));
+    }
+
+    @Test
+    void acceptsPuzzleWithOneValidDependency() {
+        MissionDefinitionDocument base = validDocument(List.of());
+
+        MissionDefinitionDocument.PuzzleData dependentPuzzle =
+                new MissionDefinitionDocument.PuzzleData(
+                        "dependent-puzzle",
+                        "entry",
+                        "What is the answer?",
+                        "ANSWER",
+                        false,
+                        List.of(),
+                        PuzzleType.QUESTION,
+                        null,
+                        null,
+                        false,
+                        null,
+                        List.of("archive-code")
+                );
+
+        MissionDefinitionDocument document = new MissionDefinitionDocument(
+                base.schemaVersion(),
+                base.mission(),
+                base.nodes(),
+                base.connections(),
+                List.of(base.puzzles().get(0), dependentPuzzle),
+                base.evidence(),
+                base.inventoryItems(),
+                base.unlockRules()
+        );
+
+        assertDoesNotThrow(() -> validator.validate(document));
+    }
+
+    @Test
+    void acceptsPuzzleWithMultipleValidDependencies() {
+        MissionDefinitionDocument base = validDocument(List.of());
+
+        MissionDefinitionDocument.PuzzleData secondPuzzle =
+                new MissionDefinitionDocument.PuzzleData(
+                        "second-puzzle", "entry", "Question 2?", "B",
+                        false, List.of(), PuzzleType.QUESTION,
+                        null, null, false, null, List.of()
+                );
+
+        MissionDefinitionDocument.PuzzleData dependentPuzzle =
+                new MissionDefinitionDocument.PuzzleData(
+                        "dependent-puzzle", "entry", "Final question?", "FINAL",
+                        false, List.of(), PuzzleType.QUESTION,
+                        null, null, false, null,
+                        List.of("archive-code", "second-puzzle")
+                );
+
+        MissionDefinitionDocument document = new MissionDefinitionDocument(
+                base.schemaVersion(),
+                base.mission(),
+                base.nodes(),
+                base.connections(),
+                List.of(base.puzzles().get(0), secondPuzzle, dependentPuzzle),
+                base.evidence(),
+                base.inventoryItems(),
+                base.unlockRules()
+        );
+
+        assertDoesNotThrow(() -> validator.validate(document));
+    }
+
+    @Test
+    void rejectsDependencyOnSoloAlternativePuzzle() {
+        MissionDefinitionDocument base = validDocument(List.of());
+
+        MissionDefinitionDocument.PuzzleData alternativePuzzle =
+                new MissionDefinitionDocument.PuzzleData(
+                        "alternative-puzzle", "entry", "Alternative question?", "A",
+                        false, List.of(), PuzzleType.QUESTION,
+                        null, null, false, null, List.of()
+                );
+
+        MissionDefinitionDocument.PuzzleData dependentPuzzle =
+                new MissionDefinitionDocument.PuzzleData(
+                        "dependent-puzzle", "entry", "Final question?", "B",
+                        false, List.of(), PuzzleType.QUESTION,
+                        null, null, false, null,
+                        List.of("alternative-puzzle")
+                );
+
+        MissionDefinitionDocument document = new MissionDefinitionDocument(
+                base.schemaVersion(),
+                base.mission(),
+                base.nodes(),
+                base.connections(),
+                List.of(base.puzzles().get(0), dependentPuzzle),
+                base.evidence(),
+                base.inventoryItems(),
+                base.unlockRules(),
+                List.of(alternativePuzzle)
+        );
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+    }
+
+    @Test
+    void rejectsDependenciesOnSoloAlternativePuzzle() {
+        MissionDefinitionDocument base = validDocument(List.of());
+
+        MissionDefinitionDocument.PuzzleData collaborative =
+                new MissionDefinitionDocument.PuzzleData(
+                        "team-gate",
+                        "entry",
+                        "Work together.",
+                        null,
+                        false,
+                        List.of(),
+                        PuzzleType.COLLABORATIVE,
+                        null,
+                        new MissionDefinitionDocument.CollaborativePuzzleConfiguration(
+                                2,
+                                List.of(
+                                        new MissionDefinitionDocument.ContributionData("a", "QA?", "A"),
+                                        new MissionDefinitionDocument.ContributionData("b", "QB?", "B")
+                                )
+                        ),
+                        false,
+                        "solo-gate"
+                );
+
+        MissionDefinitionDocument.PuzzleData alternative =
+                new MissionDefinitionDocument.PuzzleData(
+                        "solo-gate",
+                        "entry",
+                        "Solve solo.",
+                        "SOLO",
+                        false,
+                        List.of(),
+                        PuzzleType.QUESTION,
+                        null,
+                        null,
+                        false,
+                        null,
+                        List.of("archive-code")
+                );
+
+        MissionDefinitionDocument document = new MissionDefinitionDocument(
+                base.schemaVersion(),
+                base.mission(),
+                base.nodes(),
+                base.connections(),
+                List.of(base.puzzles().get(0), collaborative),
+                base.evidence(),
+                base.inventoryItems(),
+                base.unlockRules(),
+                List.of(alternative)
+        );
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+    }
+
+    @Test
+    void rejectsDuplicatePuzzleDependencies() {
+        MissionDefinitionDocument base = validDocument(List.of());
+
+        MissionDefinitionDocument.PuzzleData dependentPuzzle =
+                new MissionDefinitionDocument.PuzzleData(
+                        "dependent-puzzle", "entry", "Question?", "A",
+                        false, List.of(), PuzzleType.QUESTION,
+                        null, null, false, null,
+                        List.of("archive-code", "archive-code")
+                );
+
+        MissionDefinitionDocument document = new MissionDefinitionDocument(
+                base.schemaVersion(),
+                base.mission(),
+                base.nodes(),
+                base.connections(),
+                List.of(base.puzzles().get(0), dependentPuzzle),
+                base.evidence(),
+                base.inventoryItems(),
+                base.unlockRules()
+        );
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+    }
+
+    @Test
+    void rejectsBlankPuzzleDependencyReference() {
+        MissionDefinitionDocument base = validDocument(List.of());
+
+        MissionDefinitionDocument.PuzzleData dependentPuzzle =
+                new MissionDefinitionDocument.PuzzleData(
+                        "dependent-puzzle", "entry", "Question?", "A",
+                        false, List.of(), PuzzleType.QUESTION,
+                        null, null, false, null,
+                        List.of("")
+                );
+
+        MissionDefinitionDocument document = new MissionDefinitionDocument(
+                base.schemaVersion(),
+                base.mission(),
+                base.nodes(),
+                base.connections(),
+                List.of(base.puzzles().get(0), dependentPuzzle),
+                base.evidence(),
+                base.inventoryItems(),
+                base.unlockRules()
+        );
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+    }
+
+    @Test
+    void rejectsIndirectCircularPuzzleDependencies() {
+        MissionDefinitionDocument base = validDocument(List.of());
+
+        MissionDefinitionDocument.PuzzleData puzzleB =
+                new MissionDefinitionDocument.PuzzleData(
+                        "puzzle-b", "entry", "Question B?", "B",
+                        false, List.of(), PuzzleType.QUESTION,
+                        null, null, false, null,
+                        List.of("puzzle-c")
+                );
+
+        MissionDefinitionDocument.PuzzleData puzzleC =
+                new MissionDefinitionDocument.PuzzleData(
+                        "puzzle-c", "entry", "Question C?", "C",
+                        false, List.of(), PuzzleType.QUESTION,
+                        null, null, false, null,
+                        List.of("archive-code")
+                );
+
+        MissionDefinitionDocument.PuzzleData puzzleA =
+                new MissionDefinitionDocument.PuzzleData(
+                        "puzzle-a", "entry", "Question A?", "A",
+                        false, List.of(), PuzzleType.QUESTION,
+                        null, null, false, null,
+                        List.of("puzzle-b")
+                );
+
+        MissionDefinitionDocument document = new MissionDefinitionDocument(
+                base.schemaVersion(),
+                base.mission(),
+                base.nodes(),
+                base.connections(),
+                List.of(puzzleA, puzzleB, puzzleC, base.puzzles().get(0)),
+                base.evidence(),
+                base.inventoryItems(),
+                base.unlockRules()
+        );
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+    }
+
+    @Test
+    void acceptsAcyclicPuzzleDependencyChain() {
+        MissionDefinitionDocument base = validDocument(List.of());
+
+        MissionDefinitionDocument.PuzzleData puzzleB =
+                new MissionDefinitionDocument.PuzzleData(
+                        "puzzle-b", "entry", "Question B?", "B",
+                        false, List.of(), PuzzleType.QUESTION,
+                        null, null, false, null,
+                        List.of("archive-code")
+                );
+
+        MissionDefinitionDocument.PuzzleData puzzleC =
+                new MissionDefinitionDocument.PuzzleData(
+                        "puzzle-c", "entry", "Question C?", "C",
+                        false, List.of(), PuzzleType.QUESTION,
+                        null, null, false, null,
+                        List.of("puzzle-b")
+                );
+
+        MissionDefinitionDocument document = new MissionDefinitionDocument(
+                base.schemaVersion(),
+                base.mission(),
+                base.nodes(),
+                base.connections(),
+                List.of(base.puzzles().get(0), puzzleB, puzzleC),
+                base.evidence(),
+                base.inventoryItems(),
+                base.unlockRules()
+        );
+
+        assertDoesNotThrow(() -> validator.validate(document));
+    }
+
+    @Test
+    void acceptsPuzzleWithoutDependencies() {
+        MissionDefinitionDocument document = validDocument(List.of());
+
+        assertDoesNotThrow(() -> validator.validate(document));
+    }
 
     @Test
     void acceptsFinalPuzzleWithKnownRequiredEvidence() {

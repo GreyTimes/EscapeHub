@@ -275,12 +275,19 @@ public class MissionImportService {
         puzzle.setType(puzzleData.type());
         puzzle.setAlternativeOnly(alternativeOnly);
 
+        // Store Puzzle dependencies (all required puzzles must be solved).
+        puzzle.setRequiredPuzzleKeys(
+                new LinkedHashSet<>(safe(puzzleData.requiresPuzzles()))
+        );
+
         if (!alternativeOnly) {
             puzzle.setOptional(Boolean.TRUE.equals(puzzleData.optional()));
 
             if (puzzleData.soloAlternative() != null
                     && !puzzleData.soloAlternative().isBlank()) {
-                puzzle.setSoloAlternativeKey(puzzleData.soloAlternative().trim());
+                puzzle.setSoloAlternativeKey(
+                        puzzleData.soloAlternative().trim()
+                );
             }
         }
 

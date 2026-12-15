@@ -109,6 +109,18 @@ public class Puzzle {
     @Column(name = "evidence_key", nullable = false, length = 100)
     private Set<String> requiredEvidenceKeys = new LinkedHashSet<>();
 
+    /**
+     * Puzzle keys that must be solved before this Puzzle becomes available.
+     * All listed dependencies must be satisfied (AND semantics).
+     */
+    @ElementCollection
+    @CollectionTable(
+            name = "puzzle_required_puzzles",
+            joinColumns = @JoinColumn(name = "puzzle_id")
+    )
+    @Column(name = "required_puzzle_key", nullable = false, length = 100)
+    private Set<String> requiredPuzzleKeys = new LinkedHashSet<>();
+
     public Puzzle() {
     }
 
@@ -147,6 +159,16 @@ public class Puzzle {
         this.requiredEvidenceKeys = requiredEvidenceKeys == null
                 ? new LinkedHashSet<>()
                 : new LinkedHashSet<>(requiredEvidenceKeys);
+    }
+
+    public Set<String> getRequiredPuzzleKeys() {
+        return requiredPuzzleKeys;
+    }
+
+    public void setRequiredPuzzleKeys(Set<String> requiredPuzzleKeys) {
+        this.requiredPuzzleKeys = requiredPuzzleKeys == null
+                ? new LinkedHashSet<>()
+                : new LinkedHashSet<>(requiredPuzzleKeys);
     }
 
     public UUID getId() {

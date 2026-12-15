@@ -160,6 +160,7 @@ function RoomPuzzles({
                             submissionErrors[puzzle.id];
 
                         const isSolved = puzzle.solved;
+                        const isLocked = puzzle.unlocked === false;
 
                         const isSubmitting =
                             submittingId === puzzle.id;
@@ -181,7 +182,11 @@ function RoomPuzzles({
 
                                 <p>{puzzle.question}</p>
 
-                                {isSolved ? (
+                                {isLocked ? (
+                                    <p className="room-puzzle-card__locked">
+                                        🔒 Locked — Complete the required puzzles first.
+                                    </p>
+                                ) : isSolved ? (
                                     <p className="room-puzzle-card__solved">
                                         Puzzle solved.
                                     </p>
