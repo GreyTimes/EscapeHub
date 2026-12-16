@@ -129,9 +129,9 @@ class PuzzleDependencyAcceptanceTest extends AcceptanceTestSupport {
                 "Arthur Conan Doyle"
         );
 
-        // The leader enters the vault after both dependencies are solved.
-        moveTo(sessionId, leader, mission.node("vault"));
-
+        // The leader is still in the vault.
+        // Player Two has now solved the second dependency, so the final
+        // puzzle should become unlocked without requiring another movement.
         getPuzzles(sessionId, leader, mission.node("vault"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].unlocked").value(true));
