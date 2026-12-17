@@ -284,6 +284,10 @@ describe('ExternalDataPuzzle', () => {
             expect(
                 screen.getByText('Editions: 150')
             ).toBeInTheDocument();
+
+            expect(
+                screen.queryByText('/works/OL123W')
+            ).not.toBeInTheDocument();
         });
 
         it('preserves the entered query while searching', async () => {

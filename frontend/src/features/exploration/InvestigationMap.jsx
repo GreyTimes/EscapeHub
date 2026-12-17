@@ -14,6 +14,7 @@ import useRoomPuzzles from '../puzzle/useRoomPuzzles';
 import MapRoom from './MapRoom';
 import MapPlayerMarker from './MapPlayerMarker';
 import RoomDetails from './RoomDetails';
+import RoomScene from './RoomScene';
 import ExternalDataPuzzle from '../puzzle/ExternalDataPuzzle';
 import GameState from '../../components/GameState';
 import RoomObjectMarkers from './RoomObjectMarkers';
@@ -97,6 +98,7 @@ function InvestigationMap({
 
     const [objectivesVersion, setObjectivesVersion] = useState(0);
     const [pendingFocus, setPendingFocus] = useState(null);
+    const [insideRoom, setInsideRoom] = useState(false);
 
     const highlightTimerRef = useRef(null);
     const onPlayersChangedRef = useRef(onPlayersChanged);
@@ -310,6 +312,13 @@ function InvestigationMap({
     }, [pendingFocus, selectedNodeId, currentRoomId, focusRoomSection]);
 
     function handleOpenRoomSection(section) {
+        if (!insideRoom && currentRoomId) {
+            setSelectedNodeId(currentRoomId);
+            setInsideRoom(true);
+            setPendingFocus(section);
+            return;
+        }
+
         if (section !== 'external' && selectedNodeId !== currentRoomId) {
             setSelectedNodeId(currentRoomId);
             setPendingFocus(section);
@@ -317,6 +326,19 @@ function InvestigationMap({
         }
 
         focusRoomSection(section);
+    }
+
+    function handleEnterRoom() {
+        if (!currentRoomId) {
+            return;
+        }
+
+        setSelectedNodeId(currentRoomId);
+        setInsideRoom(true);
+    }
+
+    function handleExitRoom() {
+        setInsideRoom(false);
     }
 
     // Synchronize map and puzzle data when remote session state changes.
@@ -380,6 +402,10 @@ function InvestigationMap({
         setErrorSessionId(null);
 
         setSelectedNodeId(nodeId);
+
+        if (nodeId === currentRoomId) {
+            setInsideRoom(true);
+        }
     }
 
     async function handleMove(targetNodeId) {
@@ -409,6 +435,7 @@ function InvestigationMap({
             setMapData(updated);
             setLoadedSessionId(sessionId);
             setSelectedNodeId(updated.currentNodeId);
+            setInsideRoom(Boolean(updated.currentNodeId));
         } catch (requestError) {
             if (requestVersion === mapRequestVersionRef.current) {
                 setError(
@@ -518,6 +545,51 @@ function InvestigationMap({
 
         list.push(player);
         playersByNode.set(player.currentNodeId, list);
+    }
+
+    if (insideRoom && currentNode) {
+        return (
+            <RoomScene
+                room={currentNode}
+                onExit={handleExitRoom}
+                exitDisabled={moving}
+            >
+                <RoomDetails
+                    key={`scene-${currentNode.id}`}
+                    sessionId={sessionId}
+                    room={currentNode}
+                    puzzleState={puzzleState}
+                    syncVersion={syncVersion}
+                    isCurrent
+                    isConnected={false}
+                    availableMoves={availableMoves}
+                    moving={moving}
+                    onMove={handleMove}
+                    onProgressChanged={handleProgressChanged}
+                    playersHere={playersByNode.get(currentNode.id) ?? []}
+                    inventoryFull={inventoryFull}
+                    onInventoryChanged={handleInventoryChanged}
+                    roomObjectives={roomObjectives}
+                    onFocusSection={handleOpenRoomSection}
+                    hideHeader
+                />
+
+                <ExternalDataPuzzle
+                    sessionId={sessionId}
+                    puzzleState={puzzleState}
+                />
+
+                {currentError && (
+                    <GameState
+                        variant="error"
+                        message={currentError}
+                        actionLabel="Retry"
+                        onAction={loadMap}
+                        compact
+                    />
+                )}
+            </RoomScene>
+        );
     }
 
     return (
@@ -756,6 +828,7 @@ function InvestigationMap({
                         onInventoryChanged={handleInventoryChanged}
                         roomObjectives={roomObjectives}
                         onFocusSection={handleOpenRoomSection}
+                        onEnterRoom={handleEnterRoom}
                     />
                 )}
             </div>

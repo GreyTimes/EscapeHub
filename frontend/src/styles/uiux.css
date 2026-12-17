@@ -1110,3 +1110,39 @@
         padding: 18px;
     }
 }
+
+.active-session__footer {
+    min-width: 0;
+    min-height: 0;
+
+    display: flex;
+    gap: 12px;
+}
+
+.active-session__footer > .inventory-bar {
+    flex: 1 1 auto;
+}
+
+.active-session__chat {
+    flex: 0 0 auto;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    padding: 0 18px;
+
+    background: var(--game-panel);
+    border: 1px solid var(--game-border);
+    border-radius: var(--game-radius);
+}
+
+@media (max-width: 720px) {
+    .active-session__footer {
+        flex-direction: column;
+    }
+
+    .active-session__chat {
+        padding: 12px;
+    }
+}
