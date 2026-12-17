@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
@@ -195,12 +194,52 @@ function useRoomPuzzles({
             }
 
             const latestPuzzles = Array.isArray(data) ? data : [];
+            const pendingUnconfirmedIds = new Set(
+                Object.keys(unconfirmedRef.current)
+            );
 
             setPuzzles(latestPuzzles);
             setLoadedContextKey(contextKey);
             setErrorContextKey(null);
             setLoadError(null);
             reconcileUnconfirmed(latestPuzzles);
+
+            const remotelySolvedIds = latestPuzzles
+                .filter(
+                    (puzzle) =>
+                        puzzle.solved && !pendingUnconfirmedIds.has(puzzle.id)
+                )
+                .map((puzzle) => puzzle.id);
+
+            if (remotelySolvedIds.length > 0) {
+                setSubmissionErrors((previous) => {
+                    const updated = { ...previous };
+                    let changed = false;
+
+                    for (const puzzleId of remotelySolvedIds) {
+                        if (updated[puzzleId]) {
+                            delete updated[puzzleId];
+                            changed = true;
+                        }
+                    }
+
+                    return changed ? updated : previous;
+                });
+
+                setResults((previous) => {
+                    const updated = { ...previous };
+                    let changed = false;
+
+                    for (const puzzleId of remotelySolvedIds) {
+                        if (updated[puzzleId] && !updated[puzzleId].correct) {
+                            delete updated[puzzleId];
+                            changed = true;
+                        }
+                    }
+
+                    return changed ? updated : previous;
+                });
+            }
         } catch {
             // Transient sync errors are ignored; polling will retry automatically.
         }

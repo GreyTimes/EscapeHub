@@ -7,8 +7,10 @@ import com.escapehub.escapehub.puzzle.handler.ExternalDataPuzzleConfiguration;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static com.escapehub.escapehub.mission.definition.importer.MissionDefinitionDocument.*;
@@ -157,6 +159,13 @@ public class MissionDefinitionValidator {
         validateSoloAlternativeReferences(
                 safe(document.puzzles()),
                 alternativePuzzleKeys,
+                errors
+        );
+
+        validatePuzzleDependencies(
+                safe(document.puzzles()),
+                safe(document.alternativePuzzles()),
+                puzzleKeys,
                 errors
         );
 
@@ -329,6 +338,7 @@ public class MissionDefinitionValidator {
                                 errors
                         );
                     }
+
                 }
             }
 
@@ -778,4 +788,129 @@ public class MissionDefinitionValidator {
     private <T> List<T> safe(List<T> values) {
         return values == null ? List.of() : values;
     }
+
+    private void validatePuzzleDependencies(
+            List<PuzzleData> puzzles,
+            List<PuzzleData> alternativePuzzles,
+            Set<String> puzzleKeys,
+            List<String> errors
+    ) {
+        Map<String, List<String>> dependencies = new HashMap<>();
+
+        for (int i = 0; i < puzzles.size(); i++) {
+            PuzzleData puzzle = puzzles.get(i);
+
+            if (puzzle == null || puzzle.key() == null || puzzle.key().isBlank()) {
+                continue;
+            }
+
+            List<String> requiredPuzzles = safe(puzzle.requiresPuzzles());
+            Set<String> uniqueReferences = new HashSet<>();
+
+            for (int j = 0; j < requiredPuzzles.size(); j++) {
+                String reference = requiredPuzzles.get(j);
+                String path = "puzzles[" + i + "].requiresPuzzles[" + j + "]";
+
+                requireText(reference, path, errors);
+
+                if (reference == null || reference.isBlank()) {
+                    continue;
+                }
+
+                if (!uniqueReferences.add(reference)) {
+                    errors.add(path + " contains a duplicate reference: " + reference + ".");
+                }
+
+                if (reference.equals(puzzle.key())) {
+                    errors.add(path + " cannot reference the puzzle itself.");
+                }
+
+                if (!puzzleKeys.contains(reference)) {
+                    errors.add(
+                            path + " references an unknown puzzle: " + reference + "."
+                    );
+                }
+            }
+
+            dependencies.put(puzzle.key(), requiredPuzzles);
+        }
+
+        // Dependencies belong to the original collaborative puzzle, not its Solo replacement.
+        for (int i = 0; i < alternativePuzzles.size(); i++) {
+            PuzzleData puzzle = alternativePuzzles.get(i);
+
+            if (puzzle != null && !safe(puzzle.requiresPuzzles()).isEmpty()) {
+                errors.add(
+                        "alternativePuzzles[" + i
+                                + "].requiresPuzzles must not be provided. "
+                                + "Define dependencies on the original puzzle instead."
+                );
+            }
+        }
+
+        validateDependencyCycles(dependencies, errors);
+    }
+
+    private void validateDependencyCycles(
+            Map<String, List<String>> dependencies,
+            List<String> errors
+    ) {
+        Set<String> visited = new HashSet<>();
+        Set<String> currentlyVisiting = new HashSet<>();
+
+        for (String puzzleKey : dependencies.keySet()) {
+            if (hasDependencyCycle(
+                    puzzleKey,
+                    dependencies,
+                    visited,
+                    currentlyVisiting
+            )) {
+                errors.add(
+                        "Circular puzzle dependency detected involving: "
+                                + puzzleKey + "."
+                );
+            }
+        }
+    }
+
+    private boolean hasDependencyCycle(
+            String puzzleKey,
+            Map<String, List<String>> dependencies,
+            Set<String> visited,
+            Set<String> currentlyVisiting
+    ) {
+        if (currentlyVisiting.contains(puzzleKey)) {
+            return true;
+        }
+
+        if (visited.contains(puzzleKey)) {
+            return false;
+        }
+
+        currentlyVisiting.add(puzzleKey);
+
+        boolean cycleFound = false;
+
+        for (String requiredPuzzle : dependencies.getOrDefault(
+                puzzleKey,
+                List.of()
+        )) {
+            if (dependencies.containsKey(requiredPuzzle)
+                    && hasDependencyCycle(
+                    requiredPuzzle,
+                    dependencies,
+                    visited,
+                    currentlyVisiting
+            )) {
+                cycleFound = true;
+                break;
+            }
+        }
+
+        currentlyVisiting.remove(puzzleKey);
+        visited.add(puzzleKey);
+
+        return cycleFound;
+    }
+
 }

@@ -2,6 +2,7 @@ package com.escapehub.escapehub.puzzle.collaborative.service;
 
 import com.escapehub.escapehub.mission.map.entity.MissionNode;
 import com.escapehub.escapehub.mission.map.repository.MissionNodeRepository;
+import com.escapehub.escapehub.mission.resolution.entity.SessionResolvedPuzzle;
 import com.escapehub.escapehub.mission.session.entity.MissionSession;
 import com.escapehub.escapehub.mission.session.entity.ParticipationStatus;
 import com.escapehub.escapehub.mission.session.entity.SessionMember;
@@ -154,6 +155,12 @@ public class CollaborativePuzzleService {
             throw new SessionException(
                     SessionException.Reason.PUZZLE_NOT_AVAILABLE_IN_SESSION,
                     "This puzzle is not available in the current session."
+            );
+        }
+        if (!isPuzzleUnlocked(session, puzzle)) {
+            throw new SessionException(
+                    SessionException.Reason.PUZZLE_NOT_AVAILABLE_IN_SESSION,
+                    "This puzzle is locked. Complete its required puzzles first."
             );
         }
 
@@ -555,7 +562,79 @@ public class CollaborativePuzzleService {
                 message
         );
     }
+    private boolean isPuzzleUnlocked(
+            MissionSession session,
+            Puzzle puzzle
+    ) {
+        SessionResolvedPuzzle resolvedPuzzle =
+                missionResolutionService.findResolvedPuzzle(
+                        session,
+                        puzzle.getId()
+                ).orElse(null);
 
+        Set<String> requiredKeys =
+                missionResolutionService.getEffectiveRequiredPuzzleKeys(
+                        puzzle,
+                        resolvedPuzzle
+                );
+
+        // No dependencies means the puzzle is immediately available.
+        if (requiredKeys == null || requiredKeys.isEmpty()) {
+            return true;
+        }
+
+        List<com.escapehub.escapehub.mission.resolution.entity.SessionResolvedPuzzle>
+                resolvedPuzzles =
+                missionResolutionService.getResolvedPuzzlesForSession(session);
+
+        Set<String> activePuzzleKeys = new HashSet<>();
+
+        for (var resolved : resolvedPuzzles) {
+            if (resolved.getPuzzleKey() != null) {
+                activePuzzleKeys.add(resolved.getPuzzleKey());
+            }
+
+            if (resolved.getReplacesPuzzleKey() != null) {
+                activePuzzleKeys.add(resolved.getReplacesPuzzleKey());
+            }
+        }
+
+        Set<String> activeRequiredKeys = requiredKeys.stream()
+                .filter(activePuzzleKeys::contains)
+                .collect(Collectors.toSet());
+
+        if (activeRequiredKeys.isEmpty()) {
+            return true;
+        }
+
+        List<SessionPuzzleProgress> solvedProgress =
+                progressRepository.findBySessionIdAndSolvedTrueOrderBySolvedAtAsc(
+                        session.getId()
+                );
+
+        Set<UUID> solvedPuzzleIds = solvedProgress.stream()
+                .map(SessionPuzzleProgress::getPuzzleId)
+                .collect(Collectors.toSet());
+
+        List<UUID> nodeIds = nodeRepository
+                .findByMissionVersionId(session.getMissionVersionId())
+                .stream()
+                .map(MissionNode::getId)
+                .toList();
+
+        List<Puzzle> allVersionPuzzles = nodeIds.isEmpty()
+                ? List.of()
+                : puzzleRepository.findByNodeIdIn(nodeIds);
+
+        Set<String> satisfiedKeys =
+                missionResolutionService.getSatisfiedPuzzleKeys(
+                        session.getId(),
+                        solvedPuzzleIds,
+                        allVersionPuzzles
+                );
+
+        return satisfiedKeys.containsAll(activeRequiredKeys);
+    }
 
     private boolean isCorrect(String given, String expected) {
         if (given == null || expected == null) {

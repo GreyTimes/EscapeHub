@@ -13,6 +13,7 @@ import InvestigationMap from '../exploration/InvestigationMap';
 import EvidenceJournal from '../evidence/EvidenceJournal';
 import MissionResults from './MissionResults';
 import InventoryBar from '../inventory/InventoryBar';
+import TeamChat from '../chat/TeamChat';
 import {
     getPlayerInventory,
     INVENTORY_SLOTS
@@ -49,6 +50,7 @@ function ActiveSession({
 
     const sessionId = currentSession.id;
     const isActive = currentSession.status === 'ACTIVE';
+    const isTeamMode = currentSession.mode === 'TEAM';
 
     const knownTitle =
         mission?.title ??
@@ -224,6 +226,25 @@ function ActiveSession({
         );
     }
 
+    if (currentSession.status === 'ABANDONED') {
+        return (
+            <section className="app-card">
+                <span className="app-card__eyebrow">SESSION ENDED</span>
+                <h2>Mission Abandoned</h2>
+                <p>
+                    This mission session has been abandoned and is no longer active.
+                </p>
+                <button
+                    type="button"
+                    className="button button--primary"
+                    onClick={() => onSessionAbandoned?.(currentSession)}
+                >
+                    Back to Missions
+                </button>
+            </section>
+        );
+    }
+
     const missionTitle = knownTitle ?? catalogueTitle ?? 'Active Mission';
 
     const shortSessionId = sessionId
@@ -321,12 +342,25 @@ function ActiveSession({
             {/* 4. Personal inventory */}
 
             {isActive && (
-                <InventoryBar
-                    items={inventory}
-                    loading={inventoryLoading}
-                    error={inventoryError}
-                    onRefresh={loadInventory}
-                />
+                <div className="active-session__footer">
+                    <InventoryBar
+                        items={inventory}
+                        loading={inventoryLoading}
+                        error={inventoryError}
+                        onRefresh={loadInventory}
+                    />
+
+                    {isTeamMode && (
+                        <div className="active-session__chat">
+                            <TeamChat
+                                sessionId={sessionId}
+                                enabled={isActive && isTeamMode}
+                                syncTrigger={syncVersion}
+                                playerNames={playerNames}
+                            />
+                        </div>
+                    )}
+                </div>
             )}
         </section>
     );

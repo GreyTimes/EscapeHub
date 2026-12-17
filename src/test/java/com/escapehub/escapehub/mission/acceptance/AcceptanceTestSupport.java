@@ -68,6 +68,8 @@ abstract class AcceptanceTestSupport {
     static final String CURRENT_USER = CurrentUserRequestAttributes.CURRENT_USER_ID_ATTRIBUTE;
 
     static final String MISSION_RESOURCE = "missions/non-linear-acceptance-mission.json";
+    static final String DEPENDENCY_MISSION_RESOURCE =
+            "missions/puzzle-dependencies-mission.json";
     static final String MISSION_KEY_IN_RESOURCE = "\"key\": \"non-linear-acceptance\"";
 
     static final String WIKIDATA_FIXTURE = "fixtures/acceptance/wikidata-search-arthur-conan-doyle.json";
@@ -210,8 +212,39 @@ abstract class AcceptanceTestSupport {
         return renamed;
     }
 
+
+
+
+
+
+
+
+
+
+    protected String newDependencyMissionJson() {
+        String json = readResource(DEPENDENCY_MISSION_RESOURCE);
+        String uniqueKey = "\"key\": \"puzzle-dependencies-" + UUID.randomUUID() + "\"";
+        String renamed = json.replace(
+                "\"key\": \"non-linear-acceptance\"",
+                uniqueKey
+        );
+
+        if (renamed.equals(json)) {
+            throw new IllegalStateException(
+                    "Mission key placeholder not found in " + DEPENDENCY_MISSION_RESOURCE
+            );
+        }
+
+        return renamed;
+    }
+
     protected ImportedMission importNewMission() {
         return importMission(newMissionJson());
+    }
+
+
+    protected ImportedMission importNewDependencyMission() {
+        return importMission(newDependencyMissionJson());
     }
 
     protected ImportedMission importMission(String sourceJson) {

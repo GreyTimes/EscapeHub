@@ -13,10 +13,10 @@ export function getWaitingLobbyForTeam(teamId) {
     return apiRequest(`/teams/${teamId}/lobbies/waiting`);
 }
 
-// GET /api/v1/lobbies/{lobbyId}
-export function getLobby(lobbyId) {
-    return apiRequest(`/lobbies/${lobbyId}`);
-}
+/// GET /api/v1/lobbies/{lobbyId}
+ export function getLobby(lobbyId, options = {}) {
+     return apiRequest(`/lobbies/${lobbyId}`, options);
+ }
 
 // POST /api/v1/lobbies/{lobbyId}/join
 export function joinLobby(lobbyId) {

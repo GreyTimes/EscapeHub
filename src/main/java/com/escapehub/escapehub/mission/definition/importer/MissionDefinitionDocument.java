@@ -77,7 +77,8 @@ public record MissionDefinitionDocument(
             ExternalDataPuzzleConfiguration externalConfig,
             CollaborativePuzzleConfiguration collaborativeConfig,
             Boolean optional,
-            String soloAlternative
+            String soloAlternative,
+            List<String> requiresPuzzles
     ) {
         public PuzzleData {
             if (type == null) {
@@ -85,7 +86,7 @@ public record MissionDefinitionDocument(
             }
         }
 
-        // Backward-compatible constructor.
+        // Backward-compatible constructor without the newer optional/solo/dependency fields.
         public PuzzleData(
                 String key,
                 String node,
@@ -104,6 +105,7 @@ public record MissionDefinitionDocument(
                     null,
                     null,
                     false,
+                    null,
                     null
             );
         }
@@ -128,6 +130,7 @@ public record MissionDefinitionDocument(
                     null,
                     null,
                     false,
+                    null,
                     null
             );
         }
@@ -154,6 +157,7 @@ public record MissionDefinitionDocument(
                     externalConfig,
                     null,
                     false,
+                    null,
                     null
             );
         }
@@ -181,6 +185,38 @@ public record MissionDefinitionDocument(
                     externalConfig,
                     collaborativeConfig,
                     false,
+                    null,
+                    null
+            );
+        }
+
+        // Backward-compatible constructor with optional and soloAlternative,
+        // introduced before requiresPuzzles was added.
+        public PuzzleData(
+                String key,
+                String node,
+                String question,
+                String correctAnswer,
+                Boolean finalPuzzle,
+                List<String> requiredEvidence,
+                PuzzleType type,
+                ExternalDataPuzzleConfiguration externalConfig,
+                CollaborativePuzzleConfiguration collaborativeConfig,
+                Boolean optional,
+                String soloAlternative
+        ) {
+            this(
+                    key,
+                    node,
+                    question,
+                    correctAnswer,
+                    finalPuzzle,
+                    requiredEvidence,
+                    type,
+                    externalConfig,
+                    collaborativeConfig,
+                    optional,
+                    soloAlternative,
                     null
             );
         }

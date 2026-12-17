@@ -9,6 +9,7 @@ export function registerUser({
                              }) {
     return apiRequest('/auth/register', {
         method: 'POST',
+        skipUnauthorizedHandler: true,
         body: {
             username,
             email,
@@ -22,6 +23,7 @@ export function registerUser({
 export function loginUser(identifier, password) {
     return apiRequest('/auth/login', {
         method: 'POST',
+        skipUnauthorizedHandler: true,
         body: {
             identifier,
             password
@@ -32,11 +34,12 @@ export function loginUser(identifier, password) {
 // POST /api/v1/auth/logout
 export function logoutUser() {
     return apiRequest('/auth/logout', {
-        method: 'POST'
+        method: 'POST',
+        skipUnauthorizedHandler: true
     });
 }
 
 // GET /api/v1/auth/me
-export function getCurrentUser() {
-    return apiRequest('/auth/me');
+export function getCurrentUser(options = {}) {
+    return apiRequest('/auth/me', options);
 }

@@ -453,7 +453,8 @@ function ExternalDataPuzzle({ sessionId, puzzleState }) {
                                                                         'Untitled result'}
                                                                 </strong>
 
-                                                                {item.id && (
+                                                                {item.id &&
+                                                                    puzzle.externalSource !== 'OPEN_LIBRARY' && (
                                                                     <span>
                                                                         {item.id}
                                                                     </span>

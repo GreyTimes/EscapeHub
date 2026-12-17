@@ -39,6 +39,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.HashSet;
 
 @Service
 public class PuzzleService {
@@ -82,6 +83,84 @@ public class PuzzleService {
         this.externalPuzzleEvaluationDelegate = externalPuzzleEvaluationDelegate;
         this.externalPuzzleSearchDelegate = externalPuzzleSearchDelegate;
         this.missionResolutionService = missionResolutionService;
+    }
+    private boolean isPuzzleUnlocked(
+            MissionSession session,
+            Puzzle puzzle
+    ) {
+        SessionResolvedPuzzle resolvedPuzzle =
+                missionResolutionService.findResolvedPuzzle(
+                        session,
+                        puzzle.getId()
+                ).orElse(null);
+
+        Set<String> requiredKeys =
+                missionResolutionService.getEffectiveRequiredPuzzleKeys(
+                        puzzle,
+                        resolvedPuzzle
+                );
+
+        // No dependencies means the puzzle is immediately available.
+        if (requiredKeys == null || requiredKeys.isEmpty()) {
+            return true;
+        }
+
+        // Get the puzzles that actually exist in this session.
+        List<SessionResolvedPuzzle> resolvedPuzzles =
+                missionResolutionService.getResolvedPuzzlesForSession(session);
+
+        Set<String> activePuzzleKeys = new HashSet<>();
+
+        for (SessionResolvedPuzzle resolved : resolvedPuzzles) {
+            if (resolved.getPuzzleKey() != null) {
+                activePuzzleKeys.add(resolved.getPuzzleKey());
+            }
+
+            // A solo alternative also satisfies the original puzzle key.
+            if (resolved.getReplacesPuzzleKey() != null) {
+                activePuzzleKeys.add(resolved.getReplacesPuzzleKey());
+            }
+        }
+
+        // Ignore dependencies that were omitted during Solo resolution.
+        Set<String> activeRequiredKeys = requiredKeys.stream()
+                .filter(activePuzzleKeys::contains)
+                .collect(Collectors.toSet());
+
+        if (activeRequiredKeys.isEmpty()) {
+            return true;
+        }
+
+        // Find all puzzles already solved in this session.
+        List<SessionPuzzleProgress> solvedProgress =
+                progressRepository.findBySessionIdAndSolvedTrueOrderBySolvedAtAsc(
+                        session.getId()
+                );
+
+        Set<UUID> solvedPuzzleIds = solvedProgress.stream()
+                .map(SessionPuzzleProgress::getPuzzleId)
+                .collect(Collectors.toSet());
+
+        // Load all puzzles belonging to this mission version.
+        List<UUID> nodeIds = missionNodeRepository
+                .findByMissionVersionId(session.getMissionVersionId())
+                .stream()
+                .map(MissionNode::getId)
+                .toList();
+
+        List<Puzzle> allVersionPuzzles = nodeIds.isEmpty()
+                ? List.of()
+                : puzzleRepository.findByNodeIdIn(nodeIds);
+
+        Set<String> satisfiedKeys =
+                missionResolutionService.getSatisfiedPuzzleKeys(
+                        session.getId(),
+                        solvedPuzzleIds,
+                        allVersionPuzzles
+                );
+
+        // AND semantics: every active prerequisite must be solved.
+        return satisfiedKeys.containsAll(activeRequiredKeys);
     }
 
     @Transactional(readOnly = true)
@@ -130,7 +209,8 @@ public class PuzzleService {
                 responses.add(PuzzleResponse.from(
                         puzzle,
                         progressByPuzzle.get(puzzle.getId()),
-                        resolved.isEffectiveFinalPuzzle()
+                        resolved.isEffectiveFinalPuzzle(),
+                        isPuzzleUnlocked(session, puzzle)
                 ));
             }
             return responses;
@@ -165,11 +245,14 @@ public class PuzzleService {
         return puzzles.stream()
                 .map(puzzle -> PuzzleResponse.from(
                         puzzle,
-                        progressByPuzzle.get(puzzle.getId())
+                        progressByPuzzle.get(puzzle.getId()),
+                        puzzle.isFinalPuzzle(),
+                        isPuzzleUnlocked(session, puzzle)
                 ))
                 .toList();
     }
 
+    @Transactional(readOnly = true)
     public PuzzleSearchResponse searchExternalPuzzle(
             UUID sessionId,
             UUID puzzleId,
@@ -205,6 +288,12 @@ public class PuzzleService {
                 ));
 
         requirePuzzleAvailableInSession(session, puzzle);
+        if (!isPuzzleUnlocked(session, puzzle)) {
+            throw new SessionException(
+                    SessionException.Reason.PUZZLE_NOT_AVAILABLE_IN_SESSION,
+                    "This puzzle is locked. Complete its required puzzles first."
+            );
+        }
         requirePlayerInRoom(member, node.getId());
 
         if (puzzle.getType() != PuzzleType.EXTERNAL_DATA) {
@@ -303,6 +392,12 @@ public class PuzzleService {
                 ));
 
         SessionResolvedPuzzle resolvedPuzzle = requirePuzzleAvailableInSession(session, puzzle);
+        if (!isPuzzleUnlocked(session, puzzle)) {
+            throw new SessionException(
+                    SessionException.Reason.PUZZLE_NOT_AVAILABLE_IN_SESSION,
+                    "This puzzle is locked. Complete its required puzzles first."
+            );
+        }
         requirePlayerInRoom(member, node.getId());
 
         if (puzzle.getType() == PuzzleType.COLLABORATIVE) {
@@ -368,6 +463,8 @@ public class PuzzleService {
 
         if (!correct) {
             progressRepository.save(progress);
+            session.incrementStateVersion();
+            sessionRepository.save(session);
 
             return new PuzzleAnswerResponse(
                     puzzleId,

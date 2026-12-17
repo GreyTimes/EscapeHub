@@ -11,7 +11,8 @@ function AvailableRoomItems({
                                 sessionId,
                                 roomId,
                                 inventoryFull,
-                                onInventoryChanged
+                                onInventoryChanged,
+                                syncVersion = 0
                             }) {
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -86,6 +87,41 @@ function AvailableRoomItems({
         };
     }, [loadItems]);
 
+    const syncItemsSilently = useCallback(async () => {
+        if (!sessionId || !roomId) {
+            return;
+        }
+
+        const requestVersion = requestVersionRef.current;
+
+        try {
+            const result = await getRoomInventoryItems(
+                sessionId,
+                roomId
+            );
+
+            if (requestVersion !== requestVersionRef.current) {
+                return;
+            }
+
+            setItems(Array.isArray(result) ? result : []);
+            setLoadedKey(requestKey);
+            setLoadError(null);
+        } catch {
+            // Keep existing state on transient network failure; polling will retry.
+        }
+    }, [sessionId, roomId, requestKey]);
+
+    useEffect(() => {
+        if (!sessionId || !roomId || syncVersion === 0) {
+            return undefined;
+        }
+
+        syncItemsSilently();
+
+        return undefined;
+    }, [sessionId, roomId, syncVersion, syncItemsSilently]);
+
     async function handleCollect(itemId) {
         const requestVersion = requestVersionRef.current;
 
@@ -103,7 +139,11 @@ function AvailableRoomItems({
             setItems((previous) =>
                 previous.map((item) =>
                     item.id === itemId
-                        ? { ...item, collected: true }
+                        ? {
+                            ...item,
+                            collected: true,
+                            collectedByCurrentPlayer: true
+                        }
                         : item
                 )
             );
@@ -117,6 +157,11 @@ function AvailableRoomItems({
                         ? 'Could not collect this item. Your inventory may be full or the item is no longer available.'
                         : requestError.message || 'Failed to collect this item.'
                 );
+
+                // Refresh room items so an item collected by a teammate is immediately marked unavailable.
+                if (requestError.status === 409) {
+                    syncItemsSilently();
+                }
             }
         } finally {
             if (requestVersion === requestVersionRef.current) {
@@ -202,7 +247,13 @@ function AvailableRoomItems({
                                     {' '}
 
                                     {item.collected ? (
-                                        <em>(in your inventory)</em>
+                                        item.collectedByCurrentPlayer === false ? (
+                                            <em>
+                                                (collected by {item.collectedByDisplayName || 'a teammate'})
+                                            </em>
+                                        ) : (
+                                            <em>(in your inventory)</em>
+                                        )
                                     ) : (
                                         <button
                                             type="button"
