@@ -29,7 +29,9 @@ function RoomDetails({
                          inventoryFull = false,
                          onInventoryChanged,
                          roomObjectives = null,
-                         onFocusSection
+                         onFocusSection,
+                         onEnterRoom,
+                         hideHeader = false
                      }) {
     if (!room) {
         return (
@@ -48,31 +50,43 @@ function RoomDetails({
     return (
         <section className="room-details">
             <div className="room-details__scroll">
-                <header className="room-details__header">
-                    <span className="panel-heading__eyebrow">
-                        {isCurrent ? 'CURRENT LOCATION' : 'ROOM DETAILS'}
-                    </span>
-
-                    <h2>{room.title}</h2>
-
-                    <div className="room-details__statuses">
-                        <span
-                            className={`room-status room-status--${progressStatus.toLowerCase()}`}
-                        >
-                            {formatProgressStatus(progressStatus)}
+                {!hideHeader && (
+                    <header className="room-details__header">
+                        <span className="panel-heading__eyebrow">
+                            {isCurrent ? 'CURRENT LOCATION' : 'ROOM DETAILS'}
                         </span>
 
-                        <span
-                            className={`room-status ${
-                                isUnlocked
-                                    ? 'room-status--unlocked'
-                                    : 'room-status--locked'
-                            }`}
-                        >
-                            {isUnlocked ? 'Unlocked' : 'Locked'}
-                        </span>
-                    </div>
-                </header>
+                        <h2>{room.title}</h2>
+
+                        <div className="room-details__statuses">
+                            <span
+                                className={`room-status room-status--${progressStatus.toLowerCase()}`}
+                            >
+                                {formatProgressStatus(progressStatus)}
+                            </span>
+
+                            <span
+                                className={`room-status ${
+                                    isUnlocked
+                                        ? 'room-status--unlocked'
+                                        : 'room-status--locked'
+                                }`}
+                            >
+                                {isUnlocked ? 'Unlocked' : 'Locked'}
+                            </span>
+                        </div>
+                    </header>
+                )}
+
+                {isCurrent && onEnterRoom && (
+                    <button
+                        className="button button--primary room-details__enter"
+                        type="button"
+                        onClick={onEnterRoom}
+                    >
+                        Enter {room.title}
+                    </button>
+                )}
 
                 <p className="room-details__description">
                     {room.description ||

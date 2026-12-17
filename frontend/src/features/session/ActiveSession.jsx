@@ -289,15 +289,6 @@ function ActiveSession({
                         {currentSession.status}
                     </span>
 
-                    {isActive && isTeamMode && (
-                        <TeamChat
-                            sessionId={sessionId}
-                            enabled={isActive && isTeamMode}
-                            syncTrigger={syncVersion}
-                            playerNames={playerNames}
-                        />
-                    )}
-
                     {isActive && (
                         <button
                             className="button button--danger"
@@ -351,12 +342,25 @@ function ActiveSession({
             {/* 4. Personal inventory */}
 
             {isActive && (
-                <InventoryBar
-                    items={inventory}
-                    loading={inventoryLoading}
-                    error={inventoryError}
-                    onRefresh={loadInventory}
-                />
+                <div className="active-session__footer">
+                    <InventoryBar
+                        items={inventory}
+                        loading={inventoryLoading}
+                        error={inventoryError}
+                        onRefresh={loadInventory}
+                    />
+
+                    {isTeamMode && (
+                        <div className="active-session__chat">
+                            <TeamChat
+                                sessionId={sessionId}
+                                enabled={isActive && isTeamMode}
+                                syncTrigger={syncVersion}
+                                playerNames={playerNames}
+                            />
+                        </div>
+                    )}
+                </div>
             )}
         </section>
     );
