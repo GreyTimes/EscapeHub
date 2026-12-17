@@ -242,10 +242,10 @@ function TeamChat({
                 {!isOpen && unreadCount > 0 && (
                     <span
                         className="team-chat__badge"
+                        role="img"
                         aria-label={`${unreadCount} unread messages`}
-                    >
-                        {unreadCount > 99 ? '99+' : unreadCount}
-                    </span>
+                        title="New messages"
+                    />
                 )}
             </button>
 

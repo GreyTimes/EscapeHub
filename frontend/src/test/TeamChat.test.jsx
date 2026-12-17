@@ -297,7 +297,10 @@ describe('TeamChat', () => {
         );
         expect(
             screen.getByLabelText(/2 unread messages/i)
-        ).toHaveTextContent('2');
+        ).toBeEmptyDOMElement();
+        expect(
+            screen.getByRole('button', { name: /team chat/i })
+        ).toHaveTextContent(/^Team Chat$/);
 
         // Open drawer -> clears badge and displays messages
         fireEvent.click(screen.getByRole('button', { name: /team chat/i }));

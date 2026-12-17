@@ -284,3 +284,14 @@
     width: 100%;
     margin-top: 12px;
 }
+
+@container (max-height: 260px) {
+    .room-scene__title {
+        padding-left: 88px;
+    }
+
+    .room-scene__exit-sign,
+    .room-scene__exit-label {
+        display: none;
+    }
+}
