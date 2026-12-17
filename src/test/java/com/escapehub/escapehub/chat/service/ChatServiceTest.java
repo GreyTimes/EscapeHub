@@ -7,6 +7,7 @@ import com.escapehub.escapehub.chat.entity.ChatMessage;
 import com.escapehub.escapehub.chat.repository.ChatMessageRepository;
 import com.escapehub.escapehub.mission.session.entity.MissionSessionStatus;
 import com.escapehub.escapehub.mission.session.entity.ParticipationStatus;
+import com.escapehub.escapehub.mission.session.entity.SessionMode;
 import com.escapehub.escapehub.mission.session.repository.MissionSessionRepository;
 import com.escapehub.escapehub.mission.session.repository.SessionMemberRepository;
 import com.escapehub.escapehub.mission.session.service.SessionException;
@@ -56,6 +57,9 @@ class ChatServiceTest {
     private void mockActiveMember() {
         when(missionSessionRepository.findStatusById(sessionId))
                 .thenReturn(Optional.of(MissionSessionStatus.ACTIVE));
+
+        when(missionSessionRepository.findModeById(sessionId))
+                .thenReturn(Optional.of(SessionMode.TEAM));
 
         when(sessionMemberRepository
                 .existsBySessionIdAndUserIdAndParticipationStatus(
@@ -446,4 +450,54 @@ class ChatServiceTest {
         verifyNoInteractions(chatMessageRepository);
     }
 
+
+    private void mockActiveSoloSession() {
+        when(missionSessionRepository.findStatusById(sessionId))
+                .thenReturn(Optional.of(MissionSessionStatus.ACTIVE));
+
+        when(missionSessionRepository.findModeById(sessionId))
+                .thenReturn(Optional.of(SessionMode.SOLO));
+    }
+
+    @Test
+    void soloSessionCannotSendChatMessages() {
+        mockActiveSoloSession();
+
+        SessionException exception = assertThrows(
+                SessionException.class,
+                () -> service.sendMessage(
+                        sessionId,
+                        userId,
+                        new SendChatMessageRequest("Hello?")
+                )
+        );
+
+        assertEquals(SessionException.Reason.FORBIDDEN_ACTION, exception.getReason());
+        verify(chatMessageRepository, never()).save(any(ChatMessage.class));
+        verifyNoInteractions(sessionMemberRepository);
+    }
+
+    @Test
+    void soloSessionCannotReadChatMessages() {
+        mockActiveSoloSession();
+
+        SessionException exception = assertThrows(
+                SessionException.class,
+                () -> service.getMessages(sessionId, userId, null)
+        );
+
+        assertEquals(SessionException.Reason.FORBIDDEN_ACTION, exception.getReason());
+        verifyNoInteractions(chatMessageRepository);
+    }
+
+    @Test
+    void teamSessionMemberCanReadChatMessages() {
+        mockActiveMember();
+
+        when(chatMessageRepository.findBySessionIdOrderBySentAtAscIdAsc(sessionId))
+                .thenReturn(List.of());
+
+        assertEquals(List.of(), service.getMessages(sessionId, userId, null));
+        verify(missionSessionRepository).findModeById(sessionId);
+    }
 }

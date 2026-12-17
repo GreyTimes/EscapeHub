@@ -282,7 +282,7 @@ describe('TeamChat', () => {
             await Promise.resolve();
         });
 
-        expect(getMessagesSpy).toHaveBeenNthCalledWith(1, 'session-1', null);
+        expect(getMessagesSpy).toHaveBeenNthCalledWith(1, 'session-1', null, {});
 
         // Next poll arrives while drawer is closed -> increments unread badge
         await act(async () => {
@@ -292,7 +292,8 @@ describe('TeamChat', () => {
         expect(getMessagesSpy).toHaveBeenNthCalledWith(
             2,
             'session-1',
-            'msg-1'
+            'msg-1',
+            { silentError: true }
         );
         expect(
             screen.getByLabelText(/2 unread messages/i)

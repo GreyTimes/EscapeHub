@@ -1,5 +1,6 @@
 package com.escapehub.escapehub.mission.session.controller;
 
+import com.escapehub.escapehub.chat.controller.ChatController;
 import com.escapehub.escapehub.mission.session.service.SessionException;
 import com.escapehub.escapehub.mission.lobby.controller.LobbyController;
 import com.escapehub.escapehub.mission.map.controller.MissionMapController;
@@ -15,7 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Map;
 
-@RestControllerAdvice(basePackageClasses = {MissionSessionController.class,LobbyController.class,MissionMapController.class,PuzzleController.class})
+@RestControllerAdvice(basePackageClasses = {MissionSessionController.class,LobbyController.class,MissionMapController.class,PuzzleController.class,ChatController.class})
 public class SessionExceptionHandler {
     @ExceptionHandler(SessionException.class)
     public ResponseEntity<Map<String, String>> handleSessionException(SessionException exception) {
