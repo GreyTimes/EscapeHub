@@ -7,6 +7,7 @@ import com.escapehub.escapehub.chat.entity.ChatMessage;
 import com.escapehub.escapehub.chat.repository.ChatMessageRepository;
 import com.escapehub.escapehub.mission.session.entity.ParticipationStatus;
 import com.escapehub.escapehub.mission.session.entity.MissionSessionStatus;
+import com.escapehub.escapehub.mission.session.entity.SessionMode;
 import com.escapehub.escapehub.mission.session.repository.SessionMemberRepository;
 import com.escapehub.escapehub.mission.session.repository.MissionSessionRepository;
 import com.escapehub.escapehub.mission.session.service.SessionException;
@@ -122,6 +123,15 @@ public class ChatService {
                     "Session is not active"
             );
         }
+
+        missionSessionRepository.findModeById(sessionId)
+                .filter(mode -> mode != SessionMode.TEAM)
+                .ifPresent(mode -> {
+                    throw new SessionException(
+                            SessionException.Reason.FORBIDDEN_ACTION,
+                            "Team chat is only available in Team Mode"
+                    );
+                });
 
         boolean isActiveMember =
                 sessionMemberRepository.existsBySessionIdAndUserIdAndParticipationStatus(
