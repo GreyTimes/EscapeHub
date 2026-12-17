@@ -74,7 +74,8 @@ export function useTeamChat({
         try {
             const fetched = await getChatMessages(
                 sessionId,
-                lastMessageIdRef.current
+                lastMessageIdRef.current,
+                isInitial ? {} : { silentError: true }
             );
 
             if (!activeRef.current) {
