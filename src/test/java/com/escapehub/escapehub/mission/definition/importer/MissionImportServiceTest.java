@@ -346,6 +346,126 @@ class MissionImportServiceTest {
     }
 
     @Test
+    void importMission_allowsMultipleVersionsOfTheSameMission() {
+
+        when(missionRepository.findByMissionKey("sample"))
+                .thenReturn(Optional.of(mission));
+
+        when(missionVersionRepository.findByMissionIdAndVersionNumber(
+                missionId, 1
+        )).thenReturn(Optional.empty());
+
+        when(missionVersionRepository.findByMissionIdAndVersionNumber(
+                missionId, 2
+        )).thenReturn(Optional.empty());
+
+        when(missionVersionRepository.saveAndFlush(any(MissionVersion.class)))
+                .thenAnswer(invocation -> {
+                    MissionVersion version = invocation.getArgument(0);
+                    version.setId(UUID.randomUUID());
+                    return version;
+                });
+
+        MissionVersion firstVersion = importService.importMission(
+                emptyDefinition(1),
+                "{\"mission\":\"sample\",\"version\":1}"
+        );
+
+        MissionVersion secondVersion = importService.importMission(
+                emptyDefinition(2),
+                "{\"mission\":\"sample\",\"version\":2}"
+        );
+
+        assertNotNull(firstVersion.getId());
+        assertNotNull(secondVersion.getId());
+        assertNotEquals(firstVersion.getId(), secondVersion.getId());
+
+        ArgumentCaptor<MissionVersion> captor =
+                ArgumentCaptor.forClass(MissionVersion.class);
+
+        verify(missionVersionRepository, times(2))
+                .saveAndFlush(captor.capture());
+
+        assertEquals(
+                Set.of(1, 2),
+                captor.getAllValues()
+                        .stream()
+                        .map(MissionVersion::getVersionNumber)
+                        .collect(java.util.stream.Collectors.toSet())
+        );
+
+        assertTrue(
+                captor.getAllValues()
+                        .stream()
+                        .allMatch(version -> version.getMission() == mission)
+        );
+
+        verify(missionRepository, times(2))
+                .findByMissionKey("sample");
+    }
+
+    @Test
+    void importMission_rejectsDifferentContentForAnExistingVersion() {
+
+        String originalJson = "{\"mission\":\"sample\",\"version\":2}";
+        String changedJson = """
+            {
+              "mission": "sample",
+              "version": 2,
+              "description": "Changed content"
+            }
+            """;
+
+        MissionVersion existingVersion = new MissionVersion();
+        existingVersion.setId(versionId);
+        existingVersion.setContentJson(originalJson);
+
+        when(missionRepository.findByMissionKey("sample"))
+                .thenReturn(Optional.of(mission));
+
+        when(missionVersionRepository.findByMissionIdAndVersionNumber(
+                missionId, 2
+        )).thenReturn(Optional.of(existingVersion));
+
+        IllegalStateException exception = assertThrows(
+                IllegalStateException.class,
+                () -> importService.importMission(
+                        validDefinition(),
+                        changedJson
+                )
+        );
+
+        assertTrue(exception.getMessage().contains("already exists"));
+        assertTrue(exception.getMessage().contains("Create a new version"));
+
+        verify(missionVersionRepository, never())
+                .saveAndFlush(any(MissionVersion.class));
+
+        verify(missionNodeRepository, never())
+                .save(any(MissionNode.class));
+
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    private MissionDefinitionDocument emptyDefinition(int versionNumber) {
+        return new MissionDefinitionDocument(
+                1,
+                new MissionDefinitionDocument.MissionData(
+                        "sample",
+                        "Sample",
+                        "A test mission.",
+                        versionNumber
+                ),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of()
+        );
+    }
+
+    @Test
     void importMission_sameVersionAndSameJsonRequestsSnapshotPreparationAgain() {
 
         String sourceJson = "{\"mission\":\"sample\",\"version\":2}";
