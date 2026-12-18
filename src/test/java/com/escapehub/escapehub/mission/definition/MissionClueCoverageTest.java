@@ -55,9 +55,11 @@ class MissionClueCoverageTest {
                 continue;
             }
 
-            try (Stream<Path> entries = Files.list(directory)) {
+            try (Stream<Path> entries = Files.walk(directory)) {
                 entries
-                        .filter(path -> path.getFileName().toString().endsWith(".json"))
+                        .filter(Files::isRegularFile)
+                        .filter(path ->
+                                path.getFileName().toString().endsWith(".json"))
                         .sorted()
                         .forEach(files::add);
             }

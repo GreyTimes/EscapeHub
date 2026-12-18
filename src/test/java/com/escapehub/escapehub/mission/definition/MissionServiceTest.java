@@ -18,6 +18,8 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
 class MissionServiceTest {
@@ -76,4 +78,64 @@ class MissionServiceTest {
 
         assertTrue(result.isEmpty());
     }
+
+
+    @Test
+    void getAvailableMissions_returnsAllMissionsWithTheirLatestVersions() {
+
+        Mission blackwood = new Mission();
+        blackwood.setId(UUID.randomUUID());
+        blackwood.setTitle("Blackwood Case");
+        blackwood.setDescription("Investigate the Blackwood estate.");
+
+        Mission museum = new Mission();
+        museum.setId(UUID.randomUUID());
+        museum.setTitle("Museum Mystery");
+        museum.setDescription("Investigate the missing artefact.");
+
+        MissionVersion blackwoodLatest = new MissionVersion();
+        blackwoodLatest.setId(UUID.randomUUID());
+        blackwoodLatest.setMission(blackwood);
+        blackwoodLatest.setVersionNumber(6);
+
+        MissionVersion museumLatest = new MissionVersion();
+        museumLatest.setId(UUID.randomUUID());
+        museumLatest.setMission(museum);
+        museumLatest.setVersionNumber(3);
+
+        when(missionRepository.findAll())
+                .thenReturn(List.of(blackwood, museum));
+
+        when(missionVersionRepository
+                .findTopByMissionIdOrderByVersionNumberDesc(blackwood.getId()))
+                .thenReturn(Optional.of(blackwoodLatest));
+
+        when(missionVersionRepository
+                .findTopByMissionIdOrderByVersionNumberDesc(museum.getId()))
+                .thenReturn(Optional.of(museumLatest));
+
+        List<MissionSummaryResponse> result =
+                missionService.getAvailableMissions();
+
+        assertEquals(2, result.size());
+
+        assertTrue(result.stream().anyMatch(summary ->
+                summary.missionId().equals(blackwood.getId())
+                        && summary.missionVersionId().equals(blackwoodLatest.getId())
+                        && summary.title().equals("Blackwood Case")
+        ));
+
+        assertTrue(result.stream().anyMatch(summary ->
+                summary.missionId().equals(museum.getId())
+                        && summary.missionVersionId().equals(museumLatest.getId())
+                        && summary.title().equals("Museum Mystery")
+        ));
+
+        verify(missionVersionRepository, times(1))
+                .findTopByMissionIdOrderByVersionNumberDesc(blackwood.getId());
+
+        verify(missionVersionRepository, times(1))
+                .findTopByMissionIdOrderByVersionNumberDesc(museum.getId());
+    }
+
 }
