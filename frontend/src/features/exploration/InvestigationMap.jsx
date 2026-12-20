@@ -19,6 +19,7 @@ import ExternalDataPuzzle from '../puzzle/ExternalDataPuzzle';
 import GameState from '../../components/GameState';
 import RoomObjectMarkers from './RoomObjectMarkers';
 import useRoomObjectives from './useRoomObjectives';
+import MapOverlay from './MapOverlay';
 
 const MAP_WIDTH = 640;
 const MAP_HEIGHT = 400;
@@ -99,15 +100,13 @@ function InvestigationMap({
     const [objectivesVersion, setObjectivesVersion] = useState(0);
     const [pendingFocus, setPendingFocus] = useState(null);
     const [insideRoom, setInsideRoom] = useState(false);
+    const [isMapOpen, setIsMapOpen] = useState(false);
 
     const highlightTimerRef = useRef(null);
     const onPlayersChangedRef = useRef(onPlayersChanged);
 
-    // Protect map requests from responses belonging to older sessions
-    // or previous refresh operations.
     const mapRequestVersionRef = useRef(0);
 
-    // Only expose data belonging to the currently active session.
     const currentMapData =
         sessionId && loadedSessionId === sessionId
             ? mapData
@@ -123,10 +122,6 @@ function InvestigationMap({
             ? unavailableMessage
             : null;
 
-    // A previous session's data, error or unavailable state must not
-    // prevent the current session from displaying its loading state.
-    // Once the current request fails or returns invalid data, loading
-    // must stop so that the appropriate state can be displayed.
     const currentMapLoading =
         Boolean(sessionId) &&
         (
@@ -223,7 +218,6 @@ function InvestigationMap({
         }
     }, [sessionId]);
 
-    // Load the map whenever the active session changes.
     useEffect(() => {
         loadMap();
 
@@ -249,8 +243,6 @@ function InvestigationMap({
         onProgressChanged: handleProgressChanged
     });
 
-    // Keep the latest puzzle synchronization function available
-    // without restarting the map synchronization effect.
     const syncPuzzlesRef = useRef(puzzleState.syncPuzzles);
 
     useEffect(() => {
@@ -286,13 +278,17 @@ function InvestigationMap({
             return;
         }
 
-        element.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+        element.scrollIntoView?.({
+            behavior: 'smooth',
+            block: 'start'
+        });
 
         element.classList.remove('room-section--highlight');
         void element.offsetWidth;
         element.classList.add('room-section--highlight');
 
         window.clearTimeout(highlightTimerRef.current);
+
         highlightTimerRef.current = window.setTimeout(() => {
             element.classList.remove('room-section--highlight');
         }, 1600);
@@ -309,7 +305,12 @@ function InvestigationMap({
 
         focusRoomSection(pendingFocus);
         setPendingFocus(null);
-    }, [pendingFocus, selectedNodeId, currentRoomId, focusRoomSection]);
+    }, [
+        pendingFocus,
+        selectedNodeId,
+        currentRoomId,
+        focusRoomSection
+    ]);
 
     function handleOpenRoomSection(section) {
         if (!insideRoom && currentRoomId) {
@@ -341,7 +342,10 @@ function InvestigationMap({
         setInsideRoom(false);
     }
 
-    // Synchronize map and puzzle data when remote session state changes.
+    const handleCloseMap = useCallback(() => {
+        setIsMapOpen(false);
+    }, []);
+
     useEffect(() => {
         if (!sessionId || syncVersion === 0) {
             return undefined;
@@ -547,48 +551,260 @@ function InvestigationMap({
         playersByNode.set(player.currentNodeId, list);
     }
 
+    // Reusable map panel: same map UI in both normal view and overlay.
+    const mapPanel = (
+        <div className="investigation-map__map-panel">
+            <header className="panel-heading">
+                <div>
+                    <span className="panel-heading__eyebrow">
+                        NAVIGATION
+                    </span>
+
+                    <h2>Investigation Map</h2>
+                </div>
+
+                <button
+                    className="button button--secondary"
+                    type="button"
+                    onClick={loadMap}
+                    disabled={loading || moving}
+                >
+                    {loading ? 'Refreshing...' : 'Refresh'}
+                </button>
+            </header>
+
+            {loading && (
+                <GameState
+                    variant="loading"
+                    message="Refreshing investigation map..."
+                    compact
+                />
+            )}
+
+            {nodes.length === 0 ? (
+                <GameState
+                    variant="empty"
+                    title="No rooms available"
+                    message="No investigation rooms were found for this mission version."
+                />
+            ) : (
+                <div className="investigation-map__canvas">
+                    <svg
+                        className="investigation-map__connections"
+                        viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`}
+                        preserveAspectRatio="none"
+                    >
+                        {connections.map((connection) => {
+                            const from = positions.get(
+                                connection.sourceNodeId
+                            );
+
+                            const to = positions.get(
+                                connection.targetNodeId
+                            );
+
+                            if (!from || !to) {
+                                return null;
+                            }
+
+                            const neighborNode =
+                                connection.sourceNodeId ===
+                                currentMapData.currentNodeId
+                                    ? nodesById.get(
+                                        connection.targetNodeId
+                                    )
+                                    : connection.targetNodeId ===
+                                    currentMapData.currentNodeId
+                                        ? nodesById.get(
+                                            connection.sourceNodeId
+                                        )
+                                        : null;
+
+                            const isReachableEdge = Boolean(
+                                neighborNode &&
+                                neighborNode.unlocked !== false
+                            );
+
+                            return (
+                                <line
+                                    key={`${connection.sourceNodeId}-${connection.targetNodeId}`}
+                                    x1={from.x}
+                                    y1={from.y}
+                                    x2={to.x}
+                                    y2={to.y}
+                                    className={
+                                        isReachableEdge
+                                            ? 'map-connection map-connection--reachable'
+                                            : 'map-connection'
+                                    }
+                                />
+                            );
+                        })}
+                    </svg>
+
+                    {nodes.map((node) => (
+                        <MapRoom
+                            key={node.id}
+                            node={node}
+                            position={positions.get(node.id)}
+                            isCurrent={
+                                node.id === currentMapData.currentNodeId
+                            }
+                            isConnected={connectedIds.has(node.id)}
+                            isSelected={
+                                selectedNode?.id === node.id
+                            }
+                            disabled={moving}
+                            onSelect={handleSelectNode}
+                            objectiveSummary={
+                                node.id === currentMapData.currentNodeId &&
+                                roomObjectives.ready
+                                    ? roomObjectives.summary
+                                    : null
+                            }
+                        />
+                    ))}
+
+                    {currentNode && currentPosition && roomObjectives.ready && (
+                        <RoomObjectMarkers
+                            roomTitle={currentNode.title}
+                            openBySection={roomObjectives.openBySection}
+                            complete={roomObjectives.summary.complete}
+                            left={`${(currentPosition.x / MAP_WIDTH) * 100}%`}
+                            top={`${((currentPosition.y - 30) / MAP_HEIGHT) * 100}%`}
+                            onOpen={handleOpenRoomSection}
+                        />
+                    )}
+
+                    {nodes.map((node) => {
+                        const playersHere =
+                            playersByNode.get(node.id);
+
+                        const position = positions.get(node.id);
+
+                        if (!playersHere || !position) {
+                            return null;
+                        }
+
+                        return (
+                            <div
+                                key={`players-${node.id}`}
+                                className="investigation-map__player-markers"
+                                style={{
+                                    left: `${(position.x / MAP_WIDTH) * 100}%`,
+                                    top: `${((position.y + 42) / MAP_HEIGHT) * 100}%`
+                                }}
+                            >
+                                {playersHere.map((player) => (
+                                    <MapPlayerMarker
+                                        key={player.userId}
+                                        player={player}
+                                    />
+                                ))}
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
+
+            {players.length > 0 && (
+                <div className="investigation-map__players">
+                    <span className="investigation-map__players-label">
+                        Players
+                    </span>
+
+                    {players.map((player) => (
+                        <span
+                            key={player.userId}
+                            className="player-location"
+                        >
+                            {player.currentPlayer
+                                ? 'You'
+                                : player.displayName}
+
+                            <span>
+                                {nodesById.get(player.currentNodeId)?.title
+                                    ?? 'Unknown room'}
+                            </span>
+                        </span>
+                    ))}
+                </div>
+            )}
+
+            {currentError && (
+                <GameState
+                    variant="error"
+                    message={currentError}
+                    actionLabel="Retry"
+                    onAction={loadMap}
+                    compact
+                />
+            )}
+        </div>
+    );
+
     if (insideRoom && currentNode) {
         return (
-            <RoomScene
-                room={currentNode}
-                onExit={handleExitRoom}
-                exitDisabled={moving}
-            >
-                <RoomDetails
-                    key={`scene-${currentNode.id}`}
-                    sessionId={sessionId}
+            <div className="room-scene-container">
+                <RoomScene
                     room={currentNode}
-                    puzzleState={puzzleState}
-                    syncVersion={syncVersion}
-                    isCurrent
-                    isConnected={false}
-                    availableMoves={availableMoves}
-                    moving={moving}
-                    onMove={handleMove}
-                    onProgressChanged={handleProgressChanged}
-                    playersHere={playersByNode.get(currentNode.id) ?? []}
-                    inventoryFull={inventoryFull}
-                    onInventoryChanged={handleInventoryChanged}
-                    roomObjectives={roomObjectives}
-                    onFocusSection={handleOpenRoomSection}
-                    hideHeader
-                />
-
-                <ExternalDataPuzzle
-                    sessionId={sessionId}
-                    puzzleState={puzzleState}
-                />
-
-                {currentError && (
-                    <GameState
-                        variant="error"
-                        message={currentError}
-                        actionLabel="Retry"
-                        onAction={loadMap}
-                        compact
+                    onExit={handleExitRoom}
+                    exitDisabled={moving}
+                >
+                    <RoomDetails
+                        key={`scene-${currentNode.id}`}
+                        sessionId={sessionId}
+                        room={currentNode}
+                        puzzleState={puzzleState}
+                        syncVersion={syncVersion}
+                        isCurrent
+                        isConnected={false}
+                        availableMoves={availableMoves}
+                        moving={moving}
+                        onMove={handleMove}
+                        onProgressChanged={handleProgressChanged}
+                        playersHere={playersByNode.get(currentNode.id) ?? []}
+                        inventoryFull={inventoryFull}
+                        onInventoryChanged={handleInventoryChanged}
+                        roomObjectives={roomObjectives}
+                        onFocusSection={handleOpenRoomSection}
+                        hideHeader
                     />
-                )}
-            </RoomScene>
+
+                    <ExternalDataPuzzle
+                        sessionId={sessionId}
+                        puzzleState={puzzleState}
+                    />
+
+                    {currentError && (
+                        <GameState
+                            variant="error"
+                            message={currentError}
+                            actionLabel="Retry"
+                            onAction={loadMap}
+                            compact
+                        />
+                    )}
+                </RoomScene>
+
+                <button
+                    type="button"
+                    className="button button--primary room-scene-map-button"
+                    onClick={() => setIsMapOpen(true)}
+                    aria-haspopup="dialog"
+                    aria-expanded={isMapOpen}
+                    aria-controls="investigation-map-overlay"
+                >
+                    Open Investigation Map
+                </button>
+
+                <MapOverlay
+                    open={isMapOpen}
+                    onClose={handleCloseMap}
+                >
+                    {mapPanel}
+                </MapOverlay>
+            </div>
         );
     }
 
@@ -599,198 +815,7 @@ function InvestigationMap({
                 puzzleState={puzzleState}
             />
 
-            {/* Center: Investigation Map */}
-
-            <div className="investigation-map__map-panel">
-                <header className="panel-heading">
-                    <div>
-                        <span className="panel-heading__eyebrow">
-                            NAVIGATION
-                        </span>
-
-                        <h2>Investigation Map</h2>
-                    </div>
-
-                    <button
-                        className="button button--secondary"
-                        type="button"
-                        onClick={loadMap}
-                        disabled={loading || moving}
-                    >
-                        {loading ? 'Refreshing...' : 'Refresh'}
-                    </button>
-                </header>
-
-                {loading && (
-                    <GameState
-                        variant="loading"
-                        message="Refreshing investigation map..."
-                        compact
-                    />
-                )}
-
-                {nodes.length === 0 ? (
-                    <GameState
-                        variant="empty"
-                        title="No rooms available"
-                        message="No investigation rooms were found for this mission version."
-                    />
-                ) : (
-                    <div className="investigation-map__canvas">
-                        <svg
-                            className="investigation-map__connections"
-                            viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`}
-                            preserveAspectRatio="none"
-                        >
-                            {connections.map((connection) => {
-                                const from = positions.get(
-                                    connection.sourceNodeId
-                                );
-
-                                const to = positions.get(
-                                    connection.targetNodeId
-                                );
-
-                                if (!from || !to) {
-                                    return null;
-                                }
-
-                                const neighborNode =
-                                    connection.sourceNodeId ===
-                                    currentMapData.currentNodeId
-                                        ? nodesById.get(
-                                            connection.targetNodeId
-                                        )
-                                        : connection.targetNodeId ===
-                                        currentMapData.currentNodeId
-                                            ? nodesById.get(
-                                                connection.sourceNodeId
-                                            )
-                                            : null;
-
-                                const isReachableEdge = Boolean(
-                                    neighborNode &&
-                                    neighborNode.unlocked !== false
-                                );
-
-                                return (
-                                    <line
-                                        key={`${connection.sourceNodeId}-${connection.targetNodeId}`}
-                                        x1={from.x}
-                                        y1={from.y}
-                                        x2={to.x}
-                                        y2={to.y}
-                                        className={
-                                            isReachableEdge
-                                                ? 'map-connection map-connection--reachable'
-                                                : 'map-connection'
-                                        }
-                                    />
-                                );
-                            })}
-                        </svg>
-
-                        {nodes.map((node) => (
-                            <MapRoom
-                                key={node.id}
-                                node={node}
-                                position={positions.get(node.id)}
-                                isCurrent={
-                                    node.id === currentMapData.currentNodeId
-                                }
-                                isConnected={connectedIds.has(node.id)}
-                                isSelected={
-                                    selectedNode?.id === node.id
-                                }
-                                disabled={moving}
-                                onSelect={handleSelectNode}
-                                objectiveSummary={
-                                    node.id === currentMapData.currentNodeId &&
-                                    roomObjectives.ready
-                                        ? roomObjectives.summary
-                                        : null
-                                }
-                            />
-                        ))}
-
-                        {currentNode && currentPosition && roomObjectives.ready && (
-                            <RoomObjectMarkers
-                                roomTitle={currentNode.title}
-                                openBySection={roomObjectives.openBySection}
-                                complete={roomObjectives.summary.complete}
-                                left={`${(currentPosition.x / MAP_WIDTH) * 100}%`}
-                                top={`${((currentPosition.y - 30) / MAP_HEIGHT) * 100}%`}
-                                onOpen={handleOpenRoomSection}
-                            />
-                        )}
-
-                        {nodes.map((node) => {
-                            const playersHere =
-                                playersByNode.get(node.id);
-
-                            const position = positions.get(node.id);
-
-                            if (!playersHere || !position) {
-                                return null;
-                            }
-
-                            return (
-                                <div
-                                    key={`players-${node.id}`}
-                                    className="investigation-map__player-markers"
-                                    style={{
-                                        left: `${(position.x / MAP_WIDTH) * 100}%`,
-                                        top: `${((position.y + 42) / MAP_HEIGHT) * 100}%`
-                                    }}
-                                >
-                                    {playersHere.map((player) => (
-                                        <MapPlayerMarker
-                                            key={player.userId}
-                                            player={player}
-                                        />
-                                    ))}
-                                </div>
-                            );
-                        })}
-                    </div>
-                )}
-
-                {players.length > 0 && (
-                    <div className="investigation-map__players">
-                        <span className="investigation-map__players-label">
-                            Players
-                        </span>
-
-                        {players.map((player) => (
-                            <span
-                                key={player.userId}
-                                className="player-location"
-                            >
-                                {player.currentPlayer
-                                    ? 'You'
-                                    : player.displayName}
-
-                                <span>
-                                    {nodesById.get(player.currentNodeId)?.title
-                                        ?? 'Unknown room'}
-                                </span>
-                            </span>
-                        ))}
-                    </div>
-                )}
-
-                {currentError && (
-                    <GameState
-                        variant="error"
-                        message={currentError}
-                        actionLabel="Retry"
-                        onAction={loadMap}
-                        compact
-                    />
-                )}
-            </div>
-
-            {/* Right: Selected room */}
+            {mapPanel}
 
             <div className="investigation-map__room-panel">
                 {nodes.length === 0 ? (

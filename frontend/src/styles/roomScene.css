@@ -255,19 +255,25 @@
 
 @media (max-width: 720px) {
     .room-scene {
-        height: auto;
+        height: 100%;
+        min-height: 0;
 
         display: flex;
         flex-direction: column;
     }
 
     .room-scene__stage {
-        flex: 0 0 auto;
-        height: 300px;
+        flex: 1 1 auto;
+        min-height: 240px;
+        height: auto;
     }
 
     .room-scene__panel {
-        overflow: visible;
+        flex: 0 1 45%;
+        min-height: 0;
+        max-height: 45%;
+        overflow-x: hidden;
+        overflow-y: auto;
 
         border-left: 0;
         border-top: 1px solid var(--game-border, #41536a);
@@ -293,5 +299,13 @@
     .room-scene__exit-sign,
     .room-scene__exit-label {
         display: none;
+    }
+}
+@media (max-width: 720px) {
+    .room-scene-map-button {
+        top: 10px;
+        right: 10px;
+        padding: 7px 9px;
+        font-size: 9px;
     }
 }
