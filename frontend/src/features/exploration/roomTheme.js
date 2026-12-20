@@ -1,24 +1,43 @@
-export const ROOM_THEMES = ['archive', 'library', 'office', 'vault', 'neutral'];
+import { ROOM_ENVIRONMENT_IDS } from './roomEnvironmentCatalog';
+
+export { ROOM_THEMES } from './roomEnvironmentCatalog';
 
 const THEME_PATTERNS = [
-    ['vault', /vault|safe|strongroom|treasury|bunker/],
-    ['library', /library|book|reading|catalogue|study hall/],
-    ['office', /office|curator|study|desk|director/],
-    ['archive', /archive|entry|entrance|hall|registry|reception|lobby/]
+    [
+        ROOM_ENVIRONMENT_IDS.VAULT,
+        /vault|safe|strongroom|treasury|bunker/
+    ],
+    [
+        ROOM_ENVIRONMENT_IDS.LIBRARY,
+        /library|book|reading|catalogue|study hall/
+    ],
+    [
+        ROOM_ENVIRONMENT_IDS.OFFICE,
+        /office|curator|study|desk|director/
+    ],
+    [
+        ROOM_ENVIRONMENT_IDS.ARCHIVE,
+        /archive|entry|entrance|hall|registry|reception|lobby/
+    ]
 ];
 
+/**
+ * Resolves a room to one of the predefined environment IDs.
+ *
+ * Unknown rooms use the predefined neutral environment.
+ */
 export function resolveRoomTheme(room) {
     if (!room) {
-        return 'neutral';
+        return ROOM_ENVIRONMENT_IDS.NEUTRAL;
     }
 
     const text = `${room.nodeKey ?? ''} ${room.title ?? ''}`.toLowerCase();
 
-    for (const [theme, pattern] of THEME_PATTERNS) {
+    for (const [environmentId, pattern] of THEME_PATTERNS) {
         if (pattern.test(text)) {
-            return theme;
+            return environmentId;
         }
     }
 
-    return 'neutral';
+    return ROOM_ENVIRONMENT_IDS.NEUTRAL;
 }
