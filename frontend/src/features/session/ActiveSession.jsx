@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useState } from 'react';
 
 import {
@@ -43,6 +44,8 @@ function ActiveSession({
 
     const [playerNames, setPlayerNames] = useState({});
     const [catalogueTitle, setCatalogueTitle] = useState(null);
+
+
 
     useEffect(() => {
         setCurrentSession(session);
@@ -140,6 +143,7 @@ function ActiveSession({
 
         try {
             const latest = await getSession(sessionId);
+
             if (latest) {
                 setCurrentSession(latest);
             }
@@ -231,9 +235,11 @@ function ActiveSession({
             <section className="app-card">
                 <span className="app-card__eyebrow">SESSION ENDED</span>
                 <h2>Mission Abandoned</h2>
+
                 <p>
                     This mission session has been abandoned and is no longer active.
                 </p>
+
                 <button
                     type="button"
                     className="button button--primary"
@@ -279,6 +285,9 @@ function ActiveSession({
                 </div>
 
                 <div className="active-session__controls">
+
+
+
                     <span
                         className={`session-status ${
                             isActive
@@ -319,7 +328,7 @@ function ActiveSession({
                 playerNames={playerNames}
             />
 
-            {/* 3. Map and current room */}
+            {/* 3. Investigation Map */}
 
             {isActive && (
                 <InvestigationMap

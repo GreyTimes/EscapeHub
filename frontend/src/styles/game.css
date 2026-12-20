@@ -2452,3 +2452,170 @@ TEAM CHAT (COLLAPSIBLE DRAWER - TEAM MODE ONLY)
         width: calc(100vw - 14px);
     }
 }
+
+/* --------------------------------------------------
+   INVESTIGATION MAP OVERLAY
+-------------------------------------------------- */
+
+.map-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    padding: 24px;
+}
+
+.map-overlay__backdrop {
+    position: absolute;
+    inset: 0;
+
+    background: rgba(5, 10, 18, 0.68);
+    backdrop-filter: blur(3px);
+}
+
+.map-overlay__content {
+    position: relative;
+    z-index: 1;
+
+    display: flex;
+    flex-direction: column;
+
+    width: min(1200px, 94vw);
+    height: min(820px, 90vh);
+    height: min(820px, 90dvh);
+
+    padding: 48px 16px 16px;
+
+    overflow: hidden;
+
+    background: var(--game-panel);
+    border: 1px solid var(--game-border);
+    border-radius: 16px;
+
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
+}
+
+.map-overlay__close {
+    position: absolute;
+    top: 10px;
+    right: 14px;
+    z-index: 5;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 34px;
+    height: 34px;
+
+    padding: 0;
+
+    background: var(--game-panel-raised);
+    border: 1px solid var(--game-border);
+    border-radius: 8px;
+
+    color: var(--game-text);
+    font-size: 24px;
+    line-height: 1;
+
+    cursor: pointer;
+}
+
+.map-overlay__close:hover {
+    background: var(--game-blue-soft);
+    border-color: var(--game-blue);
+}
+
+.map-overlay__close:focus-visible {
+    outline: 2px solid var(--game-blue);
+    outline-offset: 3px;
+}
+
+/* Make the existing map fill the overlay */
+
+.map-overlay .investigation-map__map-panel {
+    flex: 1 1 auto;
+
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+
+    border-radius: 10px;
+}
+
+.map-overlay .panel-heading {
+    padding-right: 42px;
+}
+
+/* --------------------------------------------------
+   MOBILE / TABLET MAP OVERLAY
+-------------------------------------------------- */
+
+@media (max-width: 1024px) {
+    .map-overlay {
+        padding: 0;
+    }
+
+    .map-overlay__backdrop {
+        background: rgba(5, 10, 18, 0.68);
+        backdrop-filter: blur(3px);
+    }
+
+    .map-overlay__content {
+        width: 100%;
+        height: 100%;
+        max-width: none;
+
+        padding: 52px 8px 8px;
+
+        border: none;
+        border-radius: 0;
+    }
+
+    .map-overlay__close {
+        top: 9px;
+        right: 12px;
+    }
+
+    .map-overlay .investigation-map__map-panel {
+        width: 100%;
+        height: auto;
+        min-height: 0;
+
+        padding: 8px;
+    }
+
+    .map-overlay .investigation-map__canvas {
+        min-height: 0;
+    }
+}
+
+/* --------------------------------------------------
+   ROOM SCENE MAP BUTTON
+-------------------------------------------------- */
+
+.room-scene-container {
+    position: relative;
+
+    width: 100%;
+    height: 100%;
+
+    min-width: 0;
+    min-height: 0;
+}
+
+.room-scene-container > .room-scene {
+    width: 100%;
+    height: 100%;
+}
+
+.room-scene-map-button {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 5;
+}
