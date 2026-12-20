@@ -25,6 +25,9 @@ public class MissionNode {
     @Column(columnDefinition = "TEXT")
     private String description;
 
+    @Column(length = 100)
+    private String environment;
+
     @Column(nullable = false)
     private int mapX;
 
@@ -52,6 +55,9 @@ public class MissionNode {
 
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
+
+    public String getEnvironment() { return environment; }
+    public void setEnvironment(String environment) { this.environment = environment; }
 
     public int getMapX() { return mapX; }
     public void setMapX(int mapX) { this.mapX = mapX; }

@@ -18,6 +18,70 @@ class MissionDefinitionValidatorTest {
     }
 
     @Test
+    void acceptsSchemaVersion2WithExplicitRoomEnvironments() {
+        MissionDefinitionDocument document = new MissionDefinitionDocument(
+                2,
+                new MissionDefinitionDocument.MissionData(
+                        "sample-v2",
+                        "Sample V2",
+                        "A schema version 2 test mission.",
+                        1
+                ),
+                List.of(
+                        new MissionDefinitionDocument.NodeData(
+                                "room-1",
+                                "First Room",
+                                "Start room.",
+                                new MissionDefinitionDocument.Position(25, 25),
+                                true,
+                                "ARCHIVE"
+                        ),
+                        new MissionDefinitionDocument.NodeData(
+                                "room-2",
+                                "Second Room",
+                                "Office room.",
+                                new MissionDefinitionDocument.Position(75, 50),
+                                false,
+                                "OFFICE"
+                        )
+                ),
+                List.of(new MissionDefinitionDocument.ConnectionData("room-1", "room-2")),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of()
+        );
+
+        assertDoesNotThrow(() -> validator.validate(document));
+    }
+
+    @Test
+    void rejectsUnsupportedSchemaVersion() {
+        MissionDefinitionDocument document = new MissionDefinitionDocument(
+                3,
+                new MissionDefinitionDocument.MissionData(
+                        "sample-v3",
+                        "Sample V3",
+                        "Unsupported schema version.",
+                        1
+                ),
+                List.of(node("entry", true)),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of()
+        );
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+
+        assertTrue(exception.getMessage().contains("schemaVersion"));
+    }
+
+    @Test
     void acceptsExistingMissionDefinitionWithoutUnlockRules() {
         assertDoesNotThrow(() -> validator.validate(validDocument(null)));
     }
@@ -108,6 +172,7 @@ class MissionDefinitionValidatorTest {
 
         assertDoesNotThrow(() -> validator.validate(document));
     }
+
     @Test
     void rejectsUnknownPuzzleDependencyReference() {
         MissionDefinitionDocument base = validDocument(List.of());

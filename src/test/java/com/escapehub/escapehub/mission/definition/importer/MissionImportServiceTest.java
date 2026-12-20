@@ -1,4 +1,3 @@
-
 package com.escapehub.escapehub.mission.definition.importer;
 
 import com.escapehub.escapehub.evidence.repository.EvidenceRepository;
@@ -112,6 +111,143 @@ class MissionImportServiceTest {
         mission.setId(missionId);
         mission.setMissionKey("sample");
         mission.setTitle("Sample");
+    }
+
+    @Test
+    void importMission_persistsExplicitRoomEnvironmentsForSchemaVersion2() {
+
+        String sourceJson = """
+                {
+                  "schemaVersion": 2,
+                  "mission": { "key": "sample", "versionNumber": 3 },
+                  "nodes": [
+                    { "key": "room-a", "environment": "OFFICE" },
+                    { "key": "room-b", "environment": "LIBRARY" },
+                    { "key": "room-c", "environment": "VAULT" }
+                  ]
+                }
+                """;
+
+        MissionDefinitionDocument definition = new MissionDefinitionDocument(
+                2,
+                new MissionDefinitionDocument.MissionData(
+                        "sample",
+                        "Sample",
+                        "A schema v2 test mission.",
+                        3
+                ),
+                List.of(
+                        new MissionDefinitionDocument.NodeData(
+                                "room-a",
+                                "Mysterious Chamber",
+                                "First room.",
+                                new MissionDefinitionDocument.Position(20, 30),
+                                true,
+                                " OFFICE "
+                        ),
+                        new MissionDefinitionDocument.NodeData(
+                                "room-b",
+                                "Quiet Hall",
+                                "Second room.",
+                                new MissionDefinitionDocument.Position(50, 50),
+                                false,
+                                "LIBRARY"
+                        ),
+                        new MissionDefinitionDocument.NodeData(
+                                "room-c",
+                                "Hidden Space",
+                                "Third room.",
+                                new MissionDefinitionDocument.Position(80, 70),
+                                false,
+                                "VAULT"
+                        )
+                ),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of()
+        );
+
+        when(missionRepository.findByMissionKey("sample"))
+                .thenReturn(Optional.of(mission));
+
+        when(missionVersionRepository.findByMissionIdAndVersionNumber(missionId, 3))
+                .thenReturn(Optional.empty());
+
+        when(missionVersionRepository.saveAndFlush(any(MissionVersion.class)))
+                .thenAnswer(invocation -> {
+                    MissionVersion version = invocation.getArgument(0);
+                    version.setId(versionId);
+                    return version;
+                });
+
+        when(missionNodeRepository.save(any(MissionNode.class)))
+                .thenAnswer(invocation -> {
+                    MissionNode node = invocation.getArgument(0);
+                    node.setId(UUID.randomUUID());
+                    return node;
+                });
+
+        MissionVersion importedVersion = importService.importMission(definition, sourceJson);
+
+        assertEquals(2, importedVersion.getSchemaVersion());
+        assertEquals(sourceJson, importedVersion.getContentJson());
+
+        ArgumentCaptor<MissionNode> nodeCaptor = ArgumentCaptor.forClass(MissionNode.class);
+        verify(missionNodeRepository, times(3)).save(nodeCaptor.capture());
+
+        List<MissionNode> savedNodes = nodeCaptor.getAllValues();
+        assertEquals("room-a", savedNodes.get(0).getNodeKey());
+        assertEquals("OFFICE", savedNodes.get(0).getEnvironment());
+        assertEquals("room-b", savedNodes.get(1).getNodeKey());
+        assertEquals("LIBRARY", savedNodes.get(1).getEnvironment());
+        assertEquals("room-c", savedNodes.get(2).getNodeKey());
+        assertEquals("VAULT", savedNodes.get(2).getEnvironment());
+    }
+
+    @Test
+    void importMission_keepsNullEnvironmentForSchemaVersion1Compatibility() {
+
+        String sourceJson = "{\"schemaVersion\":1,\"mission\":{\"key\":\"sample\",\"versionNumber\":2}}";
+
+        MissionDefinitionDocument definition = validDefinition();
+
+        when(missionRepository.findByMissionKey("sample"))
+                .thenReturn(Optional.of(mission));
+
+        when(missionVersionRepository.findByMissionIdAndVersionNumber(missionId, 2))
+                .thenReturn(Optional.empty());
+
+        when(missionVersionRepository.saveAndFlush(any(MissionVersion.class)))
+                .thenAnswer(invocation -> {
+                    MissionVersion version = invocation.getArgument(0);
+                    version.setId(versionId);
+                    return version;
+                });
+
+        when(missionNodeRepository.save(any(MissionNode.class)))
+                .thenAnswer(invocation -> {
+                    MissionNode node = invocation.getArgument(0);
+                    node.setId(UUID.randomUUID());
+                    return node;
+                });
+
+        when(nodeUnlockRuleRepository.saveAndFlush(any(NodeUnlockRule.class)))
+                .thenAnswer(invocation -> {
+                    NodeUnlockRule rule = invocation.getArgument(0);
+                    rule.setId(UUID.randomUUID());
+                    return rule;
+                });
+
+        MissionVersion importedVersion = importService.importMission(definition, sourceJson);
+
+        assertEquals(1, importedVersion.getSchemaVersion());
+
+        ArgumentCaptor<MissionNode> nodeCaptor = ArgumentCaptor.forClass(MissionNode.class);
+        verify(missionNodeRepository, times(2)).save(nodeCaptor.capture());
+
+        assertTrue(nodeCaptor.getAllValues().stream().allMatch(node -> node.getEnvironment() == null));
     }
 
     @Test

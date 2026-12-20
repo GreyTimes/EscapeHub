@@ -27,8 +27,9 @@ public class MissionDefinitionValidator {
             );
         }
 
-        if (document.schemaVersion() == null || document.schemaVersion() != 1) {
-            errors.add("schemaVersion must be 1.");
+        if (document.schemaVersion() == null
+                || (document.schemaVersion() != 1 && document.schemaVersion() != 2)) {
+            errors.add("schemaVersion must be 1 or 2.");
         }
 
         MissionData mission = document.mission();

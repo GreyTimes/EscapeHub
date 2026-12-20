@@ -148,6 +148,9 @@ public class MissionImportService {
             node.setNodeKey(nodeData.key());
             node.setTitle(nodeData.title());
             node.setDescription(nodeData.description());
+            if (nodeData.environment() != null && !nodeData.environment().isBlank()) {
+                node.setEnvironment(nodeData.environment().trim());
+            }
             node.setMapX(nodeData.position().x());
             node.setMapY(nodeData.position().y());
             node.setStartingNode(

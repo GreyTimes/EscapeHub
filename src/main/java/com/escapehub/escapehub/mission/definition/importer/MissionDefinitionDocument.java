@@ -59,8 +59,26 @@ public record MissionDefinitionDocument(
             String title,
             String description,
             Position position,
-            Boolean startNode
+            Boolean startNode,
+            String environment
     ) {
+        // Backward-compatible constructor without environment (schemaVersion 1).
+        public NodeData(
+                String key,
+                String title,
+                String description,
+                Position position,
+                Boolean startNode
+        ) {
+            this(
+                    key,
+                    title,
+                    description,
+                    position,
+                    startNode,
+                    null
+            );
+        }
     }
 
     public record ConnectionData(String from, String to) {
