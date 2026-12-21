@@ -268,3 +268,25 @@
         font-size: 9px;
     }
 }
+
+.room-scene__anchors {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    z-index: 1;
+
+    width: min(100cqw, calc(100cqh * 1280 / 760));
+    aspect-ratio: 1280 / 760;
+
+    transform: translateX(-50%);
+
+    pointer-events: none;
+}
+
+.room-scene__anchor {
+    position: absolute;
+
+    transform: translate(-50%, -50%);
+
+    pointer-events: auto;
+}
