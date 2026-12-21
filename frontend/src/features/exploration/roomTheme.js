@@ -1,4 +1,4 @@
-import { ROOM_ENVIRONMENT_IDS } from './roomEnvironmentCatalog';
+import { getRoomEnvironment, ROOM_ENVIRONMENT_IDS } from './roomEnvironmentCatalog';
 
 export { ROOM_THEMES } from './roomEnvironmentCatalog';
 
@@ -40,4 +40,28 @@ export function resolveRoomTheme(room) {
     }
 
     return ROOM_ENVIRONMENT_IDS.NEUTRAL;
+}
+
+function explicitEnvironmentId(room, presentation) {
+    const candidate = presentation?.environmentId
+        ?? presentation?.environment
+        ?? room?.environmentId
+        ?? room?.environment
+        ?? null;
+
+    return typeof candidate === 'string' && candidate.trim()
+        ? candidate.trim().toLowerCase()
+        : null;
+}
+
+export function resolveRoomEnvironment(room, presentation = null) {
+    const environmentId = explicitEnvironmentId(room, presentation);
+
+    if (environmentId === null) {
+        return resolveRoomTheme(room);
+    }
+
+    return getRoomEnvironment(environmentId)
+        ? environmentId
+        : ROOM_ENVIRONMENT_IDS.NEUTRAL;
 }
