@@ -97,6 +97,8 @@ function InvestigationMap({
     const [unavailableMessage, setUnavailableMessage] = useState(null);
     const [unavailableSessionId, setUnavailableSessionId] = useState(null);
 
+    const [mapNotice, setMapNotice] = useState(null);
+
     const [objectivesVersion, setObjectivesVersion] = useState(0);
     const [pendingFocus, setPendingFocus] = useState(null);
     const [insideRoom, setInsideRoom] = useState(false);
@@ -147,6 +149,8 @@ function InvestigationMap({
             setUnavailableMessage(null);
             setUnavailableSessionId(null);
 
+            setMapNotice(null);
+
             setLoading(false);
             setMoving(false);
 
@@ -158,6 +162,8 @@ function InvestigationMap({
 
         setUnavailableMessage(null);
         setUnavailableSessionId(null);
+
+        setMapNotice(null);
 
         setLoading(true);
 
@@ -338,12 +344,9 @@ function InvestigationMap({
         setInsideRoom(true);
     }
 
-    function handleExitRoom() {
-        setInsideRoom(false);
-    }
-
     const handleCloseMap = useCallback(() => {
         setIsMapOpen(false);
+        setMapNotice(null);
     }, []);
 
     useEffect(() => {
@@ -401,20 +404,10 @@ function InvestigationMap({
         };
     }, [sessionId, syncVersion]);
 
-    function handleSelectNode(nodeId) {
-        setError(null);
-        setErrorSessionId(null);
-
-        setSelectedNodeId(nodeId);
-
-        if (nodeId === currentRoomId) {
-            setInsideRoom(true);
-        }
-    }
-
     async function handleMove(targetNodeId) {
         setError(null);
         setErrorSessionId(null);
+        setMapNotice(null);
 
         setMoving(true);
 
@@ -436,10 +429,15 @@ function InvestigationMap({
                 );
             }
 
+            window.clearTimeout(highlightTimerRef.current);
+            setPendingFocus(null);
+            setObjectivesVersion((previous) => previous + 1);
+
             setMapData(updated);
             setLoadedSessionId(sessionId);
             setSelectedNodeId(updated.currentNodeId);
             setInsideRoom(Boolean(updated.currentNodeId));
+            setIsMapOpen(false);
         } catch (requestError) {
             if (requestVersion === mapRequestVersionRef.current) {
                 setError(
@@ -453,6 +451,55 @@ function InvestigationMap({
             if (requestVersion === mapRequestVersionRef.current) {
                 setMoving(false);
             }
+        }
+    }
+
+    function handleSelectNode(nodeId) {
+        setError(null);
+        setErrorSessionId(null);
+        setMapNotice(null);
+
+        const targetNode = currentMapData?.nodes?.find(
+            (node) => node.id === nodeId
+        );
+
+        if (!targetNode) {
+            return;
+        }
+
+        setSelectedNodeId(nodeId);
+
+        if (nodeId === currentRoomId) {
+            setInsideRoom(true);
+            if (isMapOpen) {
+                setIsMapOpen(false);
+            }
+            return;
+        }
+
+        if (isMapOpen) {
+            if (targetNode.unlocked === false) {
+                setMapNotice(
+                    `${targetNode.title} is locked. Complete the required unlock conditions before entering.`
+                );
+                return;
+            }
+
+            const currentRoomNode = currentMapData?.nodes?.find(
+                (node) => node.id === currentRoomId
+            );
+            const currentConnectedIds = new Set(
+                currentRoomNode?.connectedNodeIds ?? []
+            );
+
+            if (!currentConnectedIds.has(nodeId)) {
+                setMapNotice(
+                    `${targetNode.title} is not directly connected to your current location.`
+                );
+                return;
+            }
+
+            handleMove(nodeId);
         }
     }
 
@@ -577,6 +624,14 @@ function InvestigationMap({
                 <GameState
                     variant="loading"
                     message="Refreshing investigation map..."
+                    compact
+                />
+            )}
+
+            {moving && (
+                <GameState
+                    variant="loading"
+                    message="Moving to selected room..."
                     compact
                 />
             )}
@@ -731,6 +786,12 @@ function InvestigationMap({
                 </div>
             )}
 
+            {mapNotice && (
+                <div className="room-details__hint" role="status">
+                    {mapNotice}
+                </div>
+            )}
+
             {currentError && (
                 <GameState
                     variant="error"
@@ -746,11 +807,7 @@ function InvestigationMap({
     if (insideRoom && currentNode) {
         return (
             <div className="room-scene-container">
-                <RoomScene
-                    room={currentNode}
-                    onExit={handleExitRoom}
-                    exitDisabled={moving}
-                >
+                <RoomScene room={currentNode}>
                     <RoomDetails
                         key={`scene-${currentNode.id}`}
                         sessionId={sessionId}
@@ -759,7 +816,7 @@ function InvestigationMap({
                         syncVersion={syncVersion}
                         isCurrent
                         isConnected={false}
-                        availableMoves={availableMoves}
+                        availableMoves={[]}
                         moving={moving}
                         onMove={handleMove}
                         onProgressChanged={handleProgressChanged}
@@ -772,6 +829,7 @@ function InvestigationMap({
                     />
 
                     <ExternalDataPuzzle
+                        key={`external-${currentNode.id}`}
                         sessionId={sessionId}
                         puzzleState={puzzleState}
                     />
@@ -790,7 +848,10 @@ function InvestigationMap({
                 <button
                     type="button"
                     className="button button--primary room-scene-map-button"
-                    onClick={() => setIsMapOpen(true)}
+                    onClick={() => {
+                        setMapNotice(null);
+                        setIsMapOpen(true);
+                    }}
                     aria-haspopup="dialog"
                     aria-expanded={isMapOpen}
                     aria-controls="investigation-map-overlay"

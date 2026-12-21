@@ -22,7 +22,7 @@ export function findPlaqueText(room) {
     return match ? match[0] : null;
 }
 
-function RoomScene({ room, onExit, exitDisabled = false, children }) {
+function RoomScene({ room, children }) {
     const theme = resolveRoomTheme(room);
     const progressStatus = room?.progressStatus ?? 'NOT_VISITED';
 
@@ -49,28 +49,16 @@ function RoomScene({ room, onExit, exitDisabled = false, children }) {
                     </div>
                 </header>
 
-                <div className="room-scene__exit">
-                    <span className="room-scene__exit-sign" aria-hidden="true">
-                        EXIT
-                    </span>
-
-                    <button
-                        type="button"
+                <div className="room-scene__exit" aria-hidden="true">
+                    <div
                         className="room-scene__door"
-                        onClick={onExit}
-                        disabled={exitDisabled}
-                        aria-label="Exit to map"
+                        data-testid="room-scene-door"
                     >
-                        <span className="room-scene__door-panel" aria-hidden="true" />
-                        <span className="room-scene__door-panel room-scene__door-panel--low" aria-hidden="true" />
-                        <span className="room-scene__door-knob" aria-hidden="true" />
-                    </button>
-
-                    <span className="room-scene__exit-label" aria-hidden="true">
-                        Back to map
-                    </span>
+                        <span className="room-scene__door-panel" />
+                        <span className="room-scene__door-panel room-scene__door-panel--low" />
+                        <span className="room-scene__door-knob" />
+                    </div>
                 </div>
-
             </div>
 
             <div className="room-scene__panel">

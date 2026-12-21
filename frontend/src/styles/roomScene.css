@@ -117,42 +117,11 @@
 
     width: max(48px, calc(104 * var(--room-scale)));
     height: max(88px, calc(196 * var(--room-scale)));
+
+    pointer-events: none;
 }
 
-.room-scene__exit-sign {
-    position: absolute;
-    left: 50%;
-    bottom: calc(100% + 8px);
-
-    padding: 2px 8px;
-
-    transform: translateX(-50%);
-
-    background: var(--game-green-soft, #214b40);
-    border: 1px solid var(--game-green, #42ad86);
-    border-radius: 4px;
-
-    color: #a6ecd0;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.12em;
-}
-
-.room-scene__exit-label {
-    position: absolute;
-    left: 50%;
-    top: calc(100% + 8px);
-
-    transform: translateX(-50%);
-
-    color: var(--game-text, #e5eaf1);
-    font-size: 12px;
-    font-weight: 600;
-    white-space: nowrap;
-}
-
-.active-session .room-scene .room-scene__exit button.room-scene__door,
-.room-scene .room-scene__exit button.room-scene__door {
+.room-scene__door {
     position: relative;
 
     width: 100%;
@@ -172,14 +141,8 @@
     border-bottom: 0;
     border-radius: 6px 6px 0 0;
 
-    cursor: pointer;
-}
-
-.active-session .room-scene .room-scene__exit button.room-scene__door:hover:not(:disabled),
-.room-scene .room-scene__exit button.room-scene__door:hover:not(:disabled) {
-    background: var(--room-door);
-    border-color: var(--game-blue, #4b8fe5);
-    filter: brightness(1.18);
+    pointer-events: none;
+    user-select: none;
 }
 
 .room-scene__door-panel {
@@ -295,12 +258,8 @@
     .room-scene__title {
         padding-left: 88px;
     }
-
-    .room-scene__exit-sign,
-    .room-scene__exit-label {
-        display: none;
-    }
 }
+
 @media (max-width: 720px) {
     .room-scene-map-button {
         top: 10px;

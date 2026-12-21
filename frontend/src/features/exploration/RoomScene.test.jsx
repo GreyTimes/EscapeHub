@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 
 import RoomScene, { findPlaqueText } from './RoomScene';
@@ -13,7 +13,7 @@ const office = {
 describe('RoomScene', () => {
     it('shows the room title, its status and a background for that room', () => {
         const { container } = render(
-            <RoomScene room={office} onExit={() => {}}>
+            <RoomScene room={office}>
                 <p>Room content</p>
             </RoomScene>
         );
@@ -25,24 +25,22 @@ describe('RoomScene', () => {
         expect(container.querySelector('.room-scene__backdrop')).toHaveAttribute('data-theme', 'office');
     });
 
-    it('returns to the map through the exit door', () => {
-        const onExit = vi.fn();
+    it('renders the door as a decorative element without navigation behavior', () => {
+        render(<RoomScene room={office} />);
 
-        render(<RoomScene room={office} onExit={onExit} />);
+        const door = screen.getByTestId('room-scene-door');
 
-        fireEvent.click(screen.getByRole('button', { name: 'Exit to map' }));
+        expect(door).toBeInTheDocument();
+        expect(door.tagName).not.toBe('BUTTON');
+        expect(screen.queryByRole('button', { name: /exit/i })).toBeNull();
+        expect(screen.queryByText(/back to map/i)).toBeNull();
 
-        expect(onExit).toHaveBeenCalledTimes(1);
-    });
-
-    it('disables the exit door while a move is in progress', () => {
-        render(<RoomScene room={office} onExit={() => {}} exitDisabled />);
-
-        expect(screen.getByRole('button', { name: 'Exit to map' })).toBeDisabled();
+        fireEvent.click(door);
+        expect(screen.getByTestId('room-scene')).toBeInTheDocument();
     });
 
     it('uses the neutral background for rooms without a known theme', () => {
-        render(<RoomScene room={{ id: 'g', title: 'Rose Garden' }} onExit={() => {}} />);
+        render(<RoomScene room={{ id: 'g', title: 'Rose Garden' }} />);
 
         expect(screen.getByTestId('room-scene')).toHaveClass('room-scene--neutral');
         expect(screen.getByText('Not Visited')).toBeInTheDocument();
@@ -56,7 +54,7 @@ describe('RoomScene', () => {
             description: 'A plaque above the entrance displays the accession code B-1894.'
         };
 
-        const { container } = render(<RoomScene room={archive} onExit={() => {}} />);
+        const { container } = render(<RoomScene room={archive} />);
 
         expect(findPlaqueText(archive)).toBe('B-1894');
         expect(container.querySelector('.room-scene__backdrop')).toHaveTextContent('B-1894');
