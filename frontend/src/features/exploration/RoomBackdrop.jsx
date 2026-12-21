@@ -1,7 +1,7 @@
 
 import { ROOM_ENVIRONMENT_IDS } from './roomEnvironmentCatalog';
 
-function ArchiveBackdrop({ plaqueText }) {
+function ArchiveBackdrop() {
     return (
         <>
             <rect x="-2000" y="-1000" width="5280" height="1560" fill="#2b3a4e" />
@@ -21,21 +21,8 @@ function ArchiveBackdrop({ plaqueText }) {
                 data-anchor-id="archive.accession-plaque"
             />
 
-            {plaqueText ? (
-                <>
-                    <text x="500" y="104" textAnchor="middle" fontSize="14" letterSpacing="3" fill="#b8c6d6">
-                        ACCESSION
-                    </text>
-                    <text x="500" y="140" textAnchor="middle" fontSize="34" fontWeight="700" fill="#f2f5f9">
-                        {plaqueText}
-                    </text>
-                </>
-            ) : (
-                <>
-                    <rect x="420" y="100" width="160" height="10" rx="3" fill="#5a6d86" />
-                    <rect x="440" y="120" width="120" height="16" rx="3" fill="#71849c" />
-                </>
-            )}
+            <rect x="420" y="100" width="160" height="10" rx="3" fill="#5a6d86" />
+            <rect x="440" y="120" width="120" height="16" rx="3" fill="#71849c" />
 
             <g fill="#33445b" stroke="#41536a" strokeWidth="2">
                 <rect
@@ -370,26 +357,23 @@ function NeutralBackdrop() {
     );
 }
 
-const BACKDROPS = {
+export const ROOM_ENVIRONMENT_TEMPLATES = Object.freeze({
     [ROOM_ENVIRONMENT_IDS.ARCHIVE]: ArchiveBackdrop,
     [ROOM_ENVIRONMENT_IDS.LIBRARY]: LibraryBackdrop,
     [ROOM_ENVIRONMENT_IDS.OFFICE]: OfficeBackdrop,
     [ROOM_ENVIRONMENT_IDS.VAULT]: VaultBackdrop,
     [ROOM_ENVIRONMENT_IDS.NEUTRAL]: NeutralBackdrop
-};
+});
 
-function RoomBackdrop({
-                          theme = ROOM_ENVIRONMENT_IDS.NEUTRAL,
-                          plaqueText = null
-                      }) {
-    const environmentId = Object.prototype.hasOwnProperty.call(
-        BACKDROPS,
-        theme
-    )
-        ? theme
+export function resolveTemplateEnvironmentId(environmentId) {
+    return Object.prototype.hasOwnProperty.call(ROOM_ENVIRONMENT_TEMPLATES, environmentId)
+        ? environmentId
         : ROOM_ENVIRONMENT_IDS.NEUTRAL;
+}
 
-    const Backdrop = BACKDROPS[environmentId];
+function RoomBackdrop({ environmentId, theme }) {
+    const resolvedId = resolveTemplateEnvironmentId(environmentId ?? theme);
+    const Template = ROOM_ENVIRONMENT_TEMPLATES[resolvedId];
 
     return (
         <svg
@@ -398,12 +382,11 @@ function RoomBackdrop({
             preserveAspectRatio="xMidYMax meet"
             aria-hidden="true"
             focusable="false"
-            data-theme={theme}
-            data-environment-id={environmentId}
+            data-environment-id={resolvedId}
             fontFamily="Inter, system-ui, sans-serif"
         >
             <g transform="translate(120 0)">
-                <Backdrop plaqueText={plaqueText} />
+                <Template />
             </g>
         </svg>
     );
