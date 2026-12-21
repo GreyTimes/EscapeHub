@@ -30,3 +30,8 @@ ALTER TABLE IF EXISTS public.puzzles
 
 ALTER TABLE IF EXISTS public.player_inventory_items
     ADD COLUMN IF NOT EXISTS session_id UUID;
+
+-- Explicit room environment identifier on mission nodes (schemaVersion 2).
+
+ALTER TABLE IF EXISTS public.mission_nodes
+    ADD COLUMN IF NOT EXISTS environment VARCHAR(100);
