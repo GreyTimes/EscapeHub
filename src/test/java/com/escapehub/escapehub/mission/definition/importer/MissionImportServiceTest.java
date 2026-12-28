@@ -207,6 +207,92 @@ class MissionImportServiceTest {
     }
 
     @Test
+    void importMission_keepsInteractionsInTheVersionedJson() {
+
+        String sourceJson = """
+                {
+                  "schemaVersion": 2,
+                  "mission": { "key": "sample", "versionNumber": 4 },
+                  "nodes": [ { "key": "room-a", "environment": "OFFICE" } ],
+                  "interactions": [
+                    {
+                      "key": "room-a-desk",
+                      "node": "room-a",
+                      "anchor": "office.central-desk",
+                      "targetType": "PUZZLE",
+                      "targetKey": "desk-puzzle",
+                      "description": "A cluttered desk."
+                    }
+                  ]
+                }
+                """;
+
+        MissionDefinitionDocument definition = new MissionDefinitionDocument(
+                2,
+                new MissionDefinitionDocument.MissionData(
+                        "sample",
+                        "Sample",
+                        "A schema v2 mission with interactions.",
+                        4
+                ),
+                List.of(
+                        new MissionDefinitionDocument.NodeData(
+                                "room-a",
+                                "Office",
+                                "A room.",
+                                new MissionDefinitionDocument.Position(50, 50),
+                                true,
+                                "OFFICE"
+                        )
+                ),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(
+                        new MissionDefinitionDocument.InteractionData(
+                                "room-a-desk",
+                                "room-a",
+                                "office.central-desk",
+                                MissionDefinitionDocument.InteractionTargetType.PUZZLE,
+                                "desk-puzzle",
+                                "A cluttered desk."
+                        )
+                )
+        );
+
+        when(missionRepository.findByMissionKey("sample"))
+                .thenReturn(Optional.of(mission));
+
+        when(missionVersionRepository.findByMissionIdAndVersionNumber(missionId, 4))
+                .thenReturn(Optional.empty());
+
+        when(missionVersionRepository.saveAndFlush(any(MissionVersion.class)))
+                .thenAnswer(invocation -> {
+                    MissionVersion version = invocation.getArgument(0);
+                    version.setId(versionId);
+                    return version;
+                });
+
+        when(missionNodeRepository.save(any(MissionNode.class)))
+                .thenAnswer(invocation -> {
+                    MissionNode node = invocation.getArgument(0);
+                    node.setId(UUID.randomUUID());
+                    return node;
+                });
+
+        MissionVersion importedVersion = importService.importMission(definition, sourceJson);
+
+        assertEquals(sourceJson, importedVersion.getContentJson());
+        assertTrue(importedVersion.getContentJson().contains("\"interactions\""));
+        assertTrue(importedVersion.getContentJson().contains("office.central-desk"));
+
+        verify(missionNodeRepository, times(1)).save(any(MissionNode.class));
+    }
+
+    @Test
     void importMission_keepsNullEnvironmentForSchemaVersion1Compatibility() {
 
         String sourceJson = "{\"schemaVersion\":1,\"mission\":{\"key\":\"sample\",\"versionNumber\":2}}";

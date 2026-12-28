@@ -17,8 +17,38 @@ public record MissionDefinitionDocument(
         List<EvidenceData> evidence,
         List<InventoryItemData> inventoryItems,
         List<UnlockRuleData> unlockRules,
-        List<PuzzleData> alternativePuzzles
+        List<PuzzleData> alternativePuzzles,
+        List<InteractionData> interactions
 ) {
+    public MissionDefinitionDocument {
+        interactions = interactions == null ? List.of() : interactions;
+    }
+
+    public MissionDefinitionDocument(
+            Integer schemaVersion,
+            MissionData mission,
+            List<NodeData> nodes,
+            List<ConnectionData> connections,
+            List<PuzzleData> puzzles,
+            List<EvidenceData> evidence,
+            List<InventoryItemData> inventoryItems,
+            List<UnlockRuleData> unlockRules,
+            List<PuzzleData> alternativePuzzles
+    ) {
+        this(
+                schemaVersion,
+                mission,
+                nodes,
+                connections,
+                puzzles,
+                evidence,
+                inventoryItems,
+                unlockRules,
+                alternativePuzzles,
+                null
+        );
+    }
+
     // Backward-compatible constructor without alternativePuzzles.
     public MissionDefinitionDocument(
             Integer schemaVersion,
@@ -39,6 +69,7 @@ public record MissionDefinitionDocument(
                 evidence,
                 inventoryItems,
                 unlockRules,
+                null,
                 null
         );
     }
@@ -280,5 +311,30 @@ public record MissionDefinitionDocument(
             String type,
             String reference
     ) {
+    }
+
+    public enum InteractionTargetType {
+        PUZZLE,
+        EVIDENCE,
+        ITEM
+    }
+
+    public record InteractionData(
+            String key,
+            String node,
+            String anchor,
+            InteractionTargetType targetType,
+            String targetKey,
+            String description
+    ) {
+        public InteractionData(
+                String key,
+                String node,
+                String anchor,
+                InteractionTargetType targetType,
+                String targetKey
+        ) {
+            this(key, node, anchor, targetType, targetKey, null);
+        }
     }
 }
