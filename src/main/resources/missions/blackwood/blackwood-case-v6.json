@@ -1,0 +1,232 @@
+{
+  "schemaVersion": 1,
+  "mission": {
+    "key": "blackwood-case",
+    "title": "The Blackwood Case",
+    "description": "Investigate the Central Archive, Old Library and Curator Office. Uncover the secrets of the Blackwood collection, gather evidence and discover the hidden vault.",
+    "versionNumber": 6
+  },
+  "nodes": [
+    {
+      "key": "entry",
+      "title": "Central Archive",
+      "description": "A plaque above the entrance displays the accession code B-1894. An old registry book rests on the reception desk.",
+      "position": {
+        "x": 50,
+        "y": 12
+      },
+      "startNode": true
+    },
+    {
+      "key": "library",
+      "title": "Old Library",
+      "description": "Dusty shelves surround an old reading desk. A catalogue entry states that the Blackwood collection was catalogued in 1894. A locked drawer sits beneath the desk.",
+      "position": {
+        "x": 20,
+        "y": 52
+      },
+      "startNode": false
+    },
+    {
+      "key": "office",
+      "title": "Curator Office",
+      "description": "The curator's office has been left undisturbed. A signed letter carries the surname Blackwood. A small brass key lies inside the desk drawer.",
+      "position": {
+        "x": 80,
+        "y": 52
+      },
+      "startNode": false
+    },
+    {
+      "key": "vault",
+      "title": "Hidden Vault",
+      "description": "A concealed archive beneath the library. Its heavy door has a combination lock requiring information gathered throughout the investigation.",
+      "position": {
+        "x": 20,
+        "y": 88
+      },
+      "startNode": false
+    }
+  ],
+  "connections": [
+    {
+      "from": "entry",
+      "to": "library"
+    },
+    {
+      "from": "entry",
+      "to": "office"
+    },
+    {
+      "from": "library",
+      "to": "vault"
+    }
+  ],
+  "puzzles": [
+    {
+      "key": "archive-code",
+      "node": "entry",
+      "question": "What is the first letter of the accession code displayed on the archive entrance plaque?",
+      "correctAnswer": "B",
+      "finalPuzzle": false
+    },
+    {
+      "key": "library-year",
+      "node": "library",
+      "question": "In what year was the Blackwood collection catalogued?",
+      "correctAnswer": "1894",
+      "finalPuzzle": false
+    },
+    {
+      "key": "frankenstein-publication-year",
+      "node": "library",
+      "question": "Find Frankenstein; or, The Modern Prometheus by Mary Shelley in Open Library. In what year was the work first published?",
+      "correctAnswer": "1818",
+      "finalPuzzle": false,
+      "type": "EXTERNAL_DATA",
+      "externalConfig": {
+        "source": "OPEN_LIBRARY",
+        "query": "Frankenstein Mary Shelley",
+        "expectedAnswer": "1818",
+        "acceptedAnswers": [],
+        "caseInsensitive": false
+      }
+    },
+    {
+      "key": "curator-name",
+      "node": "office",
+      "question": "What surname appears on the curator's signed letter?",
+      "correctAnswer": "Blackwood",
+      "finalPuzzle": false
+    },
+    {
+      "key": "mary-shelley-wikidata-id",
+      "node": "office",
+      "question": "Find the English novelist Mary Shelley on Wikidata. What is her Wikidata entity identifier?",
+      "correctAnswer": "Q47152",
+      "finalPuzzle": false,
+      "type": "EXTERNAL_DATA",
+      "externalConfig": {
+        "source": "WIKIDATA",
+        "query": "Mary Shelley",
+        "expectedAnswer": "Q47152",
+        "acceptedAnswers": [],
+        "caseInsensitive": false
+      }
+    },
+    {
+      "key": "vault-dual-seal",
+      "node": "vault",
+      "type": "COLLABORATIVE",
+      "question": "Work together to disengage the dual security seal inside the Hidden Vault.",
+      "finalPuzzle": false,
+      "optional": true,
+      "collaborativeConfig": {
+        "requiredPlayers": 2,
+        "contributions": [
+          {
+            "key": "seal-accession-code",
+            "question": "What full accession code is displayed on the plaque above the Central Archive entrance?",
+            "correctAnswer": "B-1894"
+          },
+          {
+            "key": "seal-desk-item",
+            "question": "What item was found inside the desk drawer in the Curator Office?",
+            "correctAnswer": "Brass Key"
+          }
+        ]
+      }
+    },
+    {
+      "key": "vault-final",
+      "node": "vault",
+      "question": "Enter the collection year and curator's surname together (YEAR-SURNAME).",
+      "correctAnswer": "1894-BLACKWOOD",
+      "finalPuzzle": true,
+      "requiredEvidence": [
+        "catalogue-card",
+        "signed-note"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "catalogue-card",
+      "node": "library",
+      "title": "Catalogue Card",
+      "description": "A card records that the Blackwood collection was catalogued in 1894."
+    },
+    {
+      "key": "signed-note",
+      "node": "office",
+      "title": "Signed Note",
+      "description": "A handwritten note bearing the curator's signature identifies the surname Blackwood."
+    }
+  ],
+  "inventoryItems": [
+    {
+      "key": "brass-key",
+      "node": "office",
+      "title": "Brass Key",
+      "description": "A small brass key found inside the curator's desk drawer. It appears to fit an old lock somewhere in the library."
+    }
+  ],
+  "unlockRules": [
+    {
+      "targetNode": "library",
+      "operator": "OR",
+      "conditions": [
+        {
+          "type": "PUZZLE_SOLVED",
+          "reference": "archive-code"
+        },
+        {
+          "type": "NODE_COMPLETED",
+          "reference": "entry"
+        }
+      ]
+    },
+    {
+      "targetNode": "office",
+      "operator": "OR",
+      "conditions": [
+        {
+          "type": "PUZZLE_SOLVED",
+          "reference": "archive-code"
+        },
+        {
+          "type": "NODE_COMPLETED",
+          "reference": "entry"
+        }
+      ]
+    },
+    {
+      "targetNode": "vault",
+      "operator": "AND",
+      "conditions": [
+        {
+          "type": "EVIDENCE_DISCOVERED",
+          "reference": "catalogue-card"
+        },
+        {
+          "type": "EVIDENCE_DISCOVERED",
+          "reference": "signed-note"
+        }
+      ]
+    },
+    {
+      "targetNode": "vault",
+      "operator": "OR",
+      "conditions": [
+        {
+          "type": "PUZZLE_SOLVED",
+          "reference": "library-year"
+        },
+        {
+          "type": "PUZZLE_SOLVED",
+          "reference": "curator-name"
+        }
+      ]
+    }
+  ]
+}

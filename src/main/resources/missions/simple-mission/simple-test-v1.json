@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "mission": {
+    "key": "simple-test",
+    "title": "The Blue Door",
+    "description": "A simple test mission for multiple JSON imports.",
+    "versionNumber": 1
+  },
+  "nodes": [
+    {
+      "key": "entrance",
+      "title": "Entrance",
+      "description": "A small room with a blue door. A note on the wall says the secret color is BLUE.",
+      "position": {
+        "x": 50,
+        "y": 50
+      },
+      "startNode": true
+    }
+  ],
+  "connections": [],
+  "puzzles": [
+    {
+      "key": "blue-door-code",
+      "node": "entrance",
+      "question": "What is the secret color written on the wall?",
+      "correctAnswer": "BLUE",
+      "finalPuzzle": true,
+      "requiredEvidence": []
+    }
+  ],
+  "evidence": [],
+  "inventoryItems": [],
+  "unlockRules": [],
+  "alternativePuzzles": []
+}

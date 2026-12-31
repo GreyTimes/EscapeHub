@@ -1,0 +1,13 @@
+{
+  "searchinfo": { "search": "Arthur Conan Doyle" },
+  "search": [
+    {
+      "id": "Q692",
+      "label": "William Shakespeare",
+      "description": "English playwright and poet (1564-1616)",
+      "concepturi": "http://www.wikidata.org/entity/Q692",
+      "url": "//www.wikidata.org/wiki/Q692"
+    }
+  ],
+  "success": 1
+}

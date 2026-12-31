@@ -1,13 +1,16 @@
+
 name: EscapeHub CI
 
 on:
   push:
     branches:
       - main
+      - master
 
   pull_request:
     branches:
       - main
+      - master
 
   workflow_dispatch:
 
@@ -18,7 +21,32 @@ jobs:
   build:
     name: Build and Test
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+
+    # PostgreSQL database for integration tests
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: escapehub_test
+          POSTGRES_USER: escapehub
+          POSTGRES_PASSWORD: local_dev_change_this
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U escapehub -d escapehub_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    # Environment variables available to backend tests
+    env:
+      POSTGRES_DB: escapehub_test
+      POSTGRES_USER: escapehub
+      POSTGRES_PASSWORD: local_dev_change_this
+      POSTGRES_PORT: 5432
+      TEST_POSTGRES_USER: escapehub
+      TEST_POSTGRES_PASSWORD: local_dev_change_this
 
     steps:
       - name: Checkout repository
@@ -33,7 +61,22 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Build and run tests
+      - name: Build backend and run tests
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon clean build
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build

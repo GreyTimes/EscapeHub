@@ -1,0 +1,19 @@
+{
+  "numFound": 2,
+  "docs": [
+    {
+      "key": "/works/OL262463W",
+      "title": "The Hound of the Baskervilles",
+      "author_name": ["Arthur Conan Doyle"],
+      "first_publish_year": 1902,
+      "edition_count": 900
+    },
+    {
+      "key": "/works/OL15071950W",
+      "title": "The Hound of the Baskervilles: Graphic Novel",
+      "author_name": ["Ian Edginton"],
+      "first_publish_year": 2009,
+      "edition_count": 3
+    }
+  ]
+}

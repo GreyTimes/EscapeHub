@@ -1,0 +1,129 @@
+{
+  "schemaVersion": 1,
+  "mission": {
+    "key": "non-linear-acceptance",
+    "title": "The Baskerville Archive",
+    "description": "Acceptance-test mission with two independent branches, a shared Evidence Journal and puzzles based on stored external data.",
+    "versionNumber": 1
+  },
+  "nodes": [
+    {
+      "key": "foyer",
+      "title": "Museum Foyer",
+      "description": "The founding plaque reads 1887. Doors lead west to the archive and east to the study.",
+      "position": { "x": 50, "y": 10 },
+      "startNode": true
+    },
+    {
+      "key": "archive",
+      "title": "West Archive",
+      "description": "Rows of ledgers. One entry names a famous detective author.",
+      "position": { "x": 20, "y": 50 },
+      "startNode": false
+    },
+    {
+      "key": "study",
+      "title": "East Study",
+      "description": "A reading desk holds a well-worn novel about a moorland hound.",
+      "position": { "x": 80, "y": 50 },
+      "startNode": false
+    },
+    {
+      "key": "vault",
+      "title": "Sealed Vault",
+      "description": "The vault opens only when both wings of the museum have been investigated.",
+      "position": { "x": 50, "y": 90 },
+      "startNode": false
+    }
+  ],
+  "connections": [
+    { "from": "foyer", "to": "archive" },
+    { "from": "foyer", "to": "study" },
+    { "from": "archive", "to": "vault" },
+    { "from": "study", "to": "vault" }
+  ],
+  "puzzles": [
+    {
+      "key": "foyer-plaque",
+      "node": "foyer",
+      "question": "Which year is written on the museum's founding plaque?",
+      "correctAnswer": "1887",
+      "finalPuzzle": false
+    },
+    {
+      "key": "archive-author",
+      "node": "archive",
+      "type": "EXTERNAL_DATA",
+      "question": "The ledger names the author Arthur Conan Doyle. What is his Wikidata identifier?",
+      "finalPuzzle": false,
+      "externalConfig": {
+        "source": "WIKIDATA",
+        "query": "Arthur Conan Doyle",
+        "expectedAnswer": "Q35610",
+        "acceptedAnswers": [],
+        "caseInsensitive": true
+      }
+    },
+    {
+      "key": "study-book",
+      "node": "study",
+      "type": "EXTERNAL_DATA",
+      "question": "Who wrote the novel on the desk, The Hound of the Baskervilles?",
+      "finalPuzzle": false,
+      "externalConfig": {
+        "source": "OPEN_LIBRARY",
+        "query": "The Hound of the Baskervilles",
+        "expectedAnswer": "Arthur Conan Doyle",
+        "acceptedAnswers": ["Sir Arthur Conan Doyle"],
+        "caseInsensitive": true
+      }
+    },
+    {
+      "key": "vault-final",
+      "node": "vault",
+      "question": "Combine the hound's family name and the plaque year (FAMILY-YEAR).",
+      "correctAnswer": "BASKERVILLE-1887",
+      "finalPuzzle": true,
+      "requiredEvidence": ["archive-ledger", "study-letter"]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "archive-ledger",
+      "node": "archive",
+      "title": "Archive Ledger",
+      "description": "A ledger entry records a donation from the Baskerville family."
+    },
+    {
+      "key": "study-letter",
+      "node": "study",
+      "title": "Curator's Letter",
+      "description": "A letter explains that the vault combination uses the family name and the founding year."
+    }
+  ],
+  "inventoryItems": [],
+  "unlockRules": [
+    {
+      "targetNode": "archive",
+      "operator": "OR",
+      "conditions": [
+        { "type": "PUZZLE_SOLVED", "reference": "foyer-plaque" }
+      ]
+    },
+    {
+      "targetNode": "study",
+      "operator": "OR",
+      "conditions": [
+        { "type": "PUZZLE_SOLVED", "reference": "foyer-plaque" }
+      ]
+    },
+    {
+      "targetNode": "vault",
+      "operator": "AND",
+      "conditions": [
+        { "type": "NODE_COMPLETED", "reference": "archive" },
+        { "type": "NODE_COMPLETED", "reference": "study" }
+      ]
+    }
+  ]
+}

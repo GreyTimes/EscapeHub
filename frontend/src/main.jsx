@@ -1,10 +1,18 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 
-import App from './App.jsx';
+import './styles/global.css';
 
-ReactDOM.createRoot(document.getElementById('root')).render(
+import App from './App.jsx';
+import './styles/uiux.css';
+import { AuthProvider } from './auth/AuthProvider.jsx';
+
+ReactDOM.createRoot(
+    document.getElementById('root')
+).render(
     <React.StrictMode>
-        <App />
+        <AuthProvider>
+            <App />
+        </AuthProvider>
     </React.StrictMode>
 );
