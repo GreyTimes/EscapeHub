@@ -2,6 +2,7 @@ package com.escapehub.escapehub.mission.definition.importer;
 
 import com.escapehub.escapehub.mission.definition.entity.UnlockConditionType;
 import com.escapehub.escapehub.mission.definition.entity.UnlockOperator;
+import com.escapehub.escapehub.mission.definition.environment.RoomEnvironmentCatalog;
 import com.escapehub.escapehub.puzzle.entity.PuzzleType;
 import com.escapehub.escapehub.puzzle.handler.ExternalDataPuzzleConfiguration;
 import org.springframework.stereotype.Component;
@@ -52,6 +53,7 @@ public class MissionDefinitionValidator {
         }
 
         Set<String> nodeKeys = new HashSet<>();
+        Map<String, String> nodeEnvironmentByKey = new HashMap<>();
         int startNodeCount = 0;
 
         for (int i = 0; i < nodes.size(); i++) {
@@ -66,10 +68,12 @@ public class MissionDefinitionValidator {
             requireText(node.key(), path + ".key", errors);
             requireText(node.title(), path + ".title", errors);
 
-            if (node.key() != null
-                    && !node.key().isBlank()
-                    && !nodeKeys.add(node.key())) {
-                errors.add("Duplicate node key: " + node.key() + ".");
+            if (node.key() != null && !node.key().isBlank()) {
+                if (!nodeKeys.add(node.key())) {
+                    errors.add("Duplicate node key: " + node.key() + ".");
+                } else if (node.environment() != null && !node.environment().isBlank()) {
+                    nodeEnvironmentByKey.put(node.key(), node.environment());
+                }
             }
 
             if (Boolean.TRUE.equals(node.startNode())) {
@@ -204,10 +208,229 @@ public class MissionDefinitionValidator {
                 errors
         );
 
+        validateInteractions(
+                safe(document.interactions()),
+                nodeKeys,
+                nodeEnvironmentByKey,
+                safe(document.puzzles()),
+                alternativePuzzleKeys,
+                safe(document.evidence()),
+                safe(document.inventoryItems()),
+                errors
+        );
+
         if (!errors.isEmpty()) {
             throw new IllegalArgumentException(
                     "Invalid mission definition:\n - "
                             + String.join("\n - ", errors)
+            );
+        }
+    }
+
+    private void validateInteractions(
+            List<InteractionData> interactions,
+            Set<String> nodeKeys,
+            Map<String, String> nodeEnvironmentByKey,
+            List<PuzzleData> puzzles,
+            Set<String> alternativePuzzleKeys,
+            List<EvidenceData> evidence,
+            List<InventoryItemData> inventoryItems,
+            List<String> errors
+    ) {
+        if (interactions.isEmpty()) {
+            return;
+        }
+
+        Map<String, String> puzzleNodeByKey = new HashMap<>();
+        for (PuzzleData puzzle : puzzles) {
+            if (puzzle != null && puzzle.key() != null && !puzzle.key().isBlank()) {
+                puzzleNodeByKey.putIfAbsent(puzzle.key(), puzzle.node());
+            }
+        }
+
+        Map<String, String> evidenceNodeByKey = new HashMap<>();
+        for (EvidenceData item : evidence) {
+            if (item != null && item.key() != null && !item.key().isBlank()) {
+                evidenceNodeByKey.putIfAbsent(item.key(), item.node());
+            }
+        }
+
+        Map<String, String> itemNodeByKey = new HashMap<>();
+        for (InventoryItemData item : inventoryItems) {
+            if (item != null && item.key() != null && !item.key().isBlank()) {
+                itemNodeByKey.putIfAbsent(item.key(), item.node());
+            }
+        }
+
+        Set<String> interactionKeys = new HashSet<>();
+        Set<String> assignedAnchors = new HashSet<>();
+
+        for (int i = 0; i < interactions.size(); i++) {
+            InteractionData interaction = interactions.get(i);
+            String path = "interactions[" + i + "]";
+
+            if (interaction == null) {
+                errors.add(path + " must not be null.");
+                continue;
+            }
+
+            requireText(interaction.key(), path + ".key", errors);
+            addUniqueKey(interaction.key(), "interaction", interactionKeys, errors);
+
+            requireNodeReference(
+                    interaction.node(),
+                    path + ".node",
+                    nodeKeys,
+                    errors
+            );
+
+            boolean nodeExists = interaction.node() != null
+                    && nodeKeys.contains(interaction.node());
+
+            requireText(interaction.anchor(), path + ".anchor", errors);
+
+            if (nodeExists
+                    && interaction.anchor() != null
+                    && !interaction.anchor().isBlank()) {
+
+                String environmentId = nodeEnvironmentByKey.get(interaction.node());
+
+                if (environmentId == null) {
+                    errors.add(
+                            path + ".anchor cannot be validated because node '"
+                                    + interaction.node()
+                                    + "' does not declare an environment."
+                    );
+                } else if (!RoomEnvironmentCatalog.isValidInteractionAnchor(
+                        environmentId,
+                        interaction.anchor()
+                )) {
+                    errors.add(
+                            path + ".anchor references an unknown anchor '"
+                                    + interaction.anchor()
+                                    + "' for environment '"
+                                    + environmentId + "'."
+                    );
+                }
+
+                String anchorAssignmentKey =
+                        interaction.node() + "::" + interaction.anchor();
+
+                if (!assignedAnchors.add(anchorAssignmentKey)) {
+                    errors.add(
+                            "Duplicate interaction assignment for anchor '"
+                                    + interaction.anchor()
+                                    + "' in node '"
+                                    + interaction.node() + "'."
+                    );
+                }
+            }
+
+            InteractionTargetType targetType = interaction.targetType();
+            if (targetType == null) {
+                errors.add(
+                        path + ".targetType is required (must be one of PUZZLE, EVIDENCE, ITEM)."
+                );
+            }
+
+            requireText(interaction.targetKey(), path + ".targetKey", errors);
+
+            if (targetType == null
+                    || interaction.targetKey() == null
+                    || interaction.targetKey().isBlank()) {
+                continue;
+            }
+
+            validateInteractionTarget(
+                    interaction,
+                    path + ".targetKey",
+                    nodeExists,
+                    puzzleNodeByKey,
+                    alternativePuzzleKeys,
+                    evidenceNodeByKey,
+                    itemNodeByKey,
+                    errors
+            );
+        }
+    }
+
+    private void validateInteractionTarget(
+            InteractionData interaction,
+            String targetKeyPath,
+            boolean nodeExists,
+            Map<String, String> puzzleNodeByKey,
+            Set<String> alternativePuzzleKeys,
+            Map<String, String> evidenceNodeByKey,
+            Map<String, String> itemNodeByKey,
+            List<String> errors
+    ) {
+        String targetKey = interaction.targetKey();
+        String targetNode;
+        String targetLabel;
+
+        switch (interaction.targetType()) {
+            case PUZZLE -> {
+                targetLabel = "puzzle";
+                if (!puzzleNodeByKey.containsKey(targetKey)) {
+                    if (alternativePuzzleKeys.contains(targetKey)) {
+                        errors.add(
+                                targetKeyPath
+                                        + " must reference an original puzzle key, "
+                                        + "not an alternative puzzle: "
+                                        + targetKey + "."
+                        );
+                    } else {
+                        errors.add(
+                                targetKeyPath + " references an unknown puzzle: "
+                                        + targetKey + "."
+                        );
+                    }
+                    return;
+                }
+                targetNode = puzzleNodeByKey.get(targetKey);
+            }
+
+            case EVIDENCE -> {
+                targetLabel = "evidence";
+                if (!evidenceNodeByKey.containsKey(targetKey)) {
+                    errors.add(
+                            targetKeyPath + " references an unknown evidence: "
+                                    + targetKey + "."
+                    );
+                    return;
+                }
+                targetNode = evidenceNodeByKey.get(targetKey);
+            }
+
+            case ITEM -> {
+                targetLabel = "inventory item";
+                if (!itemNodeByKey.containsKey(targetKey)) {
+                    errors.add(
+                            targetKeyPath + " references an unknown inventory item: "
+                                    + targetKey + "."
+                    );
+                    return;
+                }
+                targetNode = itemNodeByKey.get(targetKey);
+            }
+
+            default -> {
+                errors.add(
+                        "Unsupported interaction targetType: "
+                                + interaction.targetType() + "."
+                );
+                return;
+            }
+        }
+
+        if (nodeExists
+                && targetNode != null
+                && !targetNode.equals(interaction.node())) {
+            errors.add(
+                    targetKeyPath + " references " + targetLabel + " '"
+                            + targetKey + "' which belongs to node '"
+                            + targetNode + "', not '"
+                            + interaction.node() + "'."
             );
         }
     }

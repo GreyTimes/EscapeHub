@@ -1159,6 +1159,460 @@ class MissionDefinitionValidatorTest {
         assertTrue(exception.getMessage().contains("must not be COLLABORATIVE"));
     }
 
+    // ---------------------------------------------------------
+    // Interaction definition validation tests
+    // ---------------------------------------------------------
+
+    @Test
+    void acceptsValidInteractionDefinitionsForAllTargetTypes() {
+        MissionDefinitionDocument document = documentWithInteractions(List.of(
+                new MissionDefinitionDocument.InteractionData(
+                        "int-puzzle",
+                        "entry",
+                        "archive.accession-plaque",
+                        MissionDefinitionDocument.InteractionTargetType.PUZZLE,
+                        "archive-code"
+                ),
+                new MissionDefinitionDocument.InteractionData(
+                        "int-evidence",
+                        "entry",
+                        "archive.left-cabinet",
+                        MissionDefinitionDocument.InteractionTargetType.EVIDENCE,
+                        "catalogue-card"
+                ),
+                new MissionDefinitionDocument.InteractionData(
+                        "int-item",
+                        "entry",
+                        "archive.central-counter",
+                        MissionDefinitionDocument.InteractionTargetType.ITEM,
+                        "brass-key"
+                ),
+                new MissionDefinitionDocument.InteractionData(
+                        "int-vault-puzzle",
+                        "vault",
+                        "vault.security-panel",
+                        MissionDefinitionDocument.InteractionTargetType.PUZZLE,
+                        "vault-lock"
+                )
+        ));
+
+        assertDoesNotThrow(() -> validator.validate(document));
+    }
+
+    @Test
+    void acceptsSameAnchorUsedInDifferentNodesWithSameEnvironment() {
+        MissionDefinitionDocument document = new MissionDefinitionDocument(
+                2,
+                new MissionDefinitionDocument.MissionData("sample-v2", "Sample V2", "Test", 1),
+                List.of(
+                        nodeWithEnvironment("office-a", true, "office"),
+                        nodeWithEnvironment("office-b", false, "office")
+                ),
+                List.of(new MissionDefinitionDocument.ConnectionData("office-a", "office-b")),
+                List.of(
+                        new MissionDefinitionDocument.PuzzleData("puzzle-a", "office-a", "QA?", "A", false),
+                        new MissionDefinitionDocument.PuzzleData("puzzle-b", "office-b", "QB?", "B", false)
+                ),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(
+                        new MissionDefinitionDocument.InteractionData(
+                                "int-a",
+                                "office-a",
+                                "office.central-desk",
+                                MissionDefinitionDocument.InteractionTargetType.PUZZLE,
+                                "puzzle-a"
+                        ),
+                        new MissionDefinitionDocument.InteractionData(
+                                "int-b",
+                                "office-b",
+                                "office.central-desk",
+                                MissionDefinitionDocument.InteractionTargetType.PUZZLE,
+                                "puzzle-b"
+                        )
+                )
+        );
+
+        assertDoesNotThrow(() -> validator.validate(document));
+    }
+
+    @Test
+    void rejectsDuplicateInteractionKeys() {
+        MissionDefinitionDocument document = documentWithInteractions(List.of(
+                new MissionDefinitionDocument.InteractionData(
+                        "dup-key",
+                        "entry",
+                        "archive.accession-plaque",
+                        MissionDefinitionDocument.InteractionTargetType.PUZZLE,
+                        "archive-code"
+                ),
+                new MissionDefinitionDocument.InteractionData(
+                        "dup-key",
+                        "entry",
+                        "archive.left-cabinet",
+                        MissionDefinitionDocument.InteractionTargetType.EVIDENCE,
+                        "catalogue-card"
+                )
+        ));
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+
+        assertTrue(exception.getMessage().contains("Duplicate interaction key"));
+    }
+
+    @Test
+    void rejectsInteractionWithUnknownNode() {
+        MissionDefinitionDocument document = documentWithInteractions(List.of(
+                new MissionDefinitionDocument.InteractionData(
+                        "int-bad-node",
+                        "missing-room",
+                        "archive.accession-plaque",
+                        MissionDefinitionDocument.InteractionTargetType.PUZZLE,
+                        "archive-code"
+                )
+        ));
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+
+        assertTrue(exception.getMessage().contains("unknown node"));
+        assertTrue(exception.getMessage().contains("missing-room"));
+    }
+
+    @Test
+    void rejectsInteractionWithUnknownAnchor() {
+        MissionDefinitionDocument document = documentWithInteractions(List.of(
+                new MissionDefinitionDocument.InteractionData(
+                        "int-bad-anchor",
+                        "entry",
+                        "archive.non-existent-object",
+                        MissionDefinitionDocument.InteractionTargetType.PUZZLE,
+                        "archive-code"
+                )
+        ));
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+
+        assertTrue(exception.getMessage().contains("unknown anchor"));
+        assertTrue(exception.getMessage().contains("archive.non-existent-object"));
+    }
+
+    @Test
+    void rejectsInteractionWithAnchorBelongingToDifferentEnvironment() {
+        MissionDefinitionDocument document = documentWithInteractions(List.of(
+                new MissionDefinitionDocument.InteractionData(
+                        "int-wrong-env-anchor",
+                        "entry",
+                        "office.central-desk",
+                        MissionDefinitionDocument.InteractionTargetType.PUZZLE,
+                        "archive-code"
+                )
+        ));
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+
+        assertTrue(exception.getMessage().contains("unknown anchor"));
+        assertTrue(exception.getMessage().contains("office.central-desk"));
+    }
+
+    @Test
+    void rejectsInteractionWhenNodeHasNoDeclaredEnvironment() {
+        MissionDefinitionDocument base = validDocument(List.of());
+
+        MissionDefinitionDocument document = new MissionDefinitionDocument(
+                base.schemaVersion(),
+                base.mission(),
+                base.nodes(),
+                base.connections(),
+                base.puzzles(),
+                base.evidence(),
+                base.inventoryItems(),
+                base.unlockRules(),
+                List.of(),
+                List.of(
+                        new MissionDefinitionDocument.InteractionData(
+                                "int-no-env",
+                                "entry",
+                                "archive.accession-plaque",
+                                MissionDefinitionDocument.InteractionTargetType.PUZZLE,
+                                "archive-code"
+                        )
+                )
+        );
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+
+        assertTrue(exception.getMessage().contains("does not declare an environment"));
+    }
+
+    @Test
+    void rejectsInteractionWithUnknownPuzzleTarget() {
+        MissionDefinitionDocument document = documentWithInteractions(List.of(
+                new MissionDefinitionDocument.InteractionData(
+                        "int-missing-puzzle",
+                        "entry",
+                        "archive.accession-plaque",
+                        MissionDefinitionDocument.InteractionTargetType.PUZZLE,
+                        "missing-puzzle"
+                )
+        ));
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+
+        assertTrue(exception.getMessage().contains("unknown puzzle"));
+        assertTrue(exception.getMessage().contains("missing-puzzle"));
+    }
+
+    @Test
+    void rejectsInteractionReferencingSoloAlternativePuzzle() {
+        MissionDefinitionDocument base = documentWithInteractions(List.of());
+
+        MissionDefinitionDocument.PuzzleData collaborative =
+                new MissionDefinitionDocument.PuzzleData(
+                        "team-gate",
+                        "entry",
+                        "Work together.",
+                        null,
+                        false,
+                        List.of(),
+                        PuzzleType.COLLABORATIVE,
+                        null,
+                        new MissionDefinitionDocument.CollaborativePuzzleConfiguration(
+                                2,
+                                List.of(
+                                        new MissionDefinitionDocument.ContributionData("a", "QA?", "A"),
+                                        new MissionDefinitionDocument.ContributionData("b", "QB?", "B")
+                                )
+                        ),
+                        false,
+                        "solo-gate"
+                );
+
+        MissionDefinitionDocument.PuzzleData alternative =
+                new MissionDefinitionDocument.PuzzleData(
+                        "solo-gate",
+                        "entry",
+                        "Solve solo.",
+                        "SOLO",
+                        false
+                );
+
+        MissionDefinitionDocument document = new MissionDefinitionDocument(
+                base.schemaVersion(),
+                base.mission(),
+                base.nodes(),
+                base.connections(),
+                List.of(collaborative),
+                base.evidence(),
+                base.inventoryItems(),
+                base.unlockRules(),
+                List.of(alternative),
+                List.of(
+                        new MissionDefinitionDocument.InteractionData(
+                                "int-alt-puzzle",
+                                "entry",
+                                "archive.accession-plaque",
+                                MissionDefinitionDocument.InteractionTargetType.PUZZLE,
+                                "solo-gate"
+                        )
+                )
+        );
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+
+        assertTrue(exception.getMessage().contains("original puzzle key"));
+        assertTrue(exception.getMessage().contains("solo-gate"));
+    }
+
+    @Test
+    void rejectsInteractionWithUnknownEvidenceTarget() {
+        MissionDefinitionDocument document = documentWithInteractions(List.of(
+                new MissionDefinitionDocument.InteractionData(
+                        "int-missing-evidence",
+                        "entry",
+                        "archive.left-cabinet",
+                        MissionDefinitionDocument.InteractionTargetType.EVIDENCE,
+                        "missing-evidence"
+                )
+        ));
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+
+        assertTrue(exception.getMessage().contains("unknown evidence"));
+        assertTrue(exception.getMessage().contains("missing-evidence"));
+    }
+
+    @Test
+    void rejectsInteractionWithUnknownInventoryItemTarget() {
+        MissionDefinitionDocument document = documentWithInteractions(List.of(
+                new MissionDefinitionDocument.InteractionData(
+                        "int-missing-item",
+                        "entry",
+                        "archive.central-counter",
+                        MissionDefinitionDocument.InteractionTargetType.ITEM,
+                        "missing-item"
+                )
+        ));
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+
+        assertTrue(exception.getMessage().contains("unknown inventory item"));
+        assertTrue(exception.getMessage().contains("missing-item"));
+    }
+
+    @Test
+    void rejectsInteractionWhenTargetBelongsToDifferentNode() {
+        MissionDefinitionDocument document = documentWithInteractions(List.of(
+                new MissionDefinitionDocument.InteractionData(
+                        "int-cross-node",
+                        "entry",
+                        "archive.accession-plaque",
+                        MissionDefinitionDocument.InteractionTargetType.PUZZLE,
+                        "vault-lock"
+                )
+        ));
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+
+        assertTrue(exception.getMessage().contains("belongs to node 'vault'"));
+        assertTrue(exception.getMessage().contains("not 'entry'"));
+    }
+
+    @Test
+    void rejectsDuplicateGameplayAssignmentsToSameAnchor() {
+        MissionDefinitionDocument document = documentWithInteractions(List.of(
+                new MissionDefinitionDocument.InteractionData(
+                        "int-first",
+                        "entry",
+                        "archive.accession-plaque",
+                        MissionDefinitionDocument.InteractionTargetType.PUZZLE,
+                        "archive-code"
+                ),
+                new MissionDefinitionDocument.InteractionData(
+                        "int-second",
+                        "entry",
+                        "archive.accession-plaque",
+                        MissionDefinitionDocument.InteractionTargetType.EVIDENCE,
+                        "catalogue-card"
+                )
+        ));
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+
+        assertTrue(exception.getMessage().contains("Duplicate interaction assignment"));
+        assertTrue(exception.getMessage().contains("archive.accession-plaque"));
+    }
+
+    @Test
+    void rejectsInteractionWithInvalidOrMissingTargetType() {
+        MissionDefinitionDocument document = documentWithInteractions(List.of(
+                new MissionDefinitionDocument.InteractionData(
+                        "int-null-type",
+                        "entry",
+                        "archive.accession-plaque",
+                        null,
+                        "archive-code"
+                )
+        ));
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validate(document)
+        );
+
+        assertTrue(exception.getMessage().contains("targetType is required"));
+    }
+
+    private MissionDefinitionDocument documentWithInteractions(
+            List<MissionDefinitionDocument.InteractionData> interactions
+    ) {
+        return new MissionDefinitionDocument(
+                2,
+                new MissionDefinitionDocument.MissionData(
+                        "sample-v2",
+                        "Sample V2",
+                        "A test mission with room environments and interactions.",
+                        1
+                ),
+                List.of(
+                        nodeWithEnvironment("entry", true, "archive"),
+                        nodeWithEnvironment("vault", false, "vault")
+                ),
+                List.of(
+                        new MissionDefinitionDocument.ConnectionData("entry", "vault")
+                ),
+                List.of(
+                        new MissionDefinitionDocument.PuzzleData(
+                                "archive-code",
+                                "entry",
+                                "What is the code?",
+                                "B-1894",
+                                false
+                        ),
+                        new MissionDefinitionDocument.PuzzleData(
+                                "vault-lock",
+                                "vault",
+                                "What opens the vault?",
+                                "OPEN",
+                                true
+                        )
+                ),
+                List.of(
+                        new MissionDefinitionDocument.EvidenceData(
+                                "catalogue-card",
+                                "entry",
+                                "Catalogue Card",
+                                "A reference card."
+                        )
+                ),
+                List.of(
+                        new MissionDefinitionDocument.InventoryItemData(
+                                "brass-key",
+                                "entry",
+                                "Brass Key",
+                                "An old key."
+                        )
+                ),
+                List.of(),
+                List.of(),
+                interactions
+        );
+    }
+
     private MissionDefinitionDocument.NodeData node(
             String key,
             boolean startNode
@@ -1169,6 +1623,21 @@ class MissionDefinitionValidatorTest {
                 "Description for " + key,
                 new MissionDefinitionDocument.Position(50, 50),
                 startNode
+        );
+    }
+
+    private MissionDefinitionDocument.NodeData nodeWithEnvironment(
+            String key,
+            boolean startNode,
+            String environment
+    ) {
+        return new MissionDefinitionDocument.NodeData(
+                key,
+                key,
+                "Description for " + key,
+                new MissionDefinitionDocument.Position(50, 50),
+                startNode,
+                environment
         );
     }
 }
